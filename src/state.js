@@ -4,7 +4,7 @@
 export const FIELD_TYPES = {
   stat: {
     label: 'Stat',
-    help: 'A big number or short value in the member’s accent colour. Consecutive stats sit side by side; tick “Own row” to give one a full row.',
+    help: 'A big number or short value in the member’s accent colour. Consecutive stats sit side by side; tick “Own row” to give one a full row. In the stub, “October / Fridays” shows as a big line and a small line.',
     placeholder: '20408',
   },
   quote: {
@@ -19,7 +19,7 @@ export const FIELD_TYPES = {
   },
   emoji: {
     label: 'Emoji',
-    help: 'Shown on the glass tile in the ticket stub. Paste an emoji, or upload a custom server emoji.',
+    help: 'Paste an emoji, or upload a custom server emoji. In the stub it sits on a glass tile.',
     placeholder: '😭',
   },
 };
@@ -57,6 +57,17 @@ export const IMAGE_STYLES = {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
+export const PROJECT_VERSION = 2;
+
+/** The three ticket-stub slots, left to right. The third is a placeholder until its stat is chosen. */
+function stubDefaults() {
+  return [
+    { id: uid(), label: 'Top emoji', type: 'emoji', stub: true },
+    { id: uid(), label: 'Most active', type: 'stat', stub: true, hint: 'October / Fridays' },
+    { id: uid(), label: 'To be decided', type: 'stat', stub: true },
+  ];
+}
+
 export function defaultProject() {
   const fields = [
     { id: uid(), label: 'This year your vibes were', type: 'quote' },
@@ -64,9 +75,9 @@ export function defaultProject() {
     { id: uid(), label: 'Voice hours', type: 'stat' },
     { id: uid(), label: 'Level rank', type: 'stat' },
     { id: uid(), label: 'Most mentioned', type: 'list' },
-    { id: uid(), label: 'Top emoji', type: 'emoji' },
+    ...stubDefaults(),
   ];
-  const [vibes, msgs, voice, rank, mentions, emoji] = fields.map((f) => f.id);
+  const [vibes, msgs, voice, rank, mentions, emoji, active] = fields.map((f) => f.id);
   const member = {
     ...blankMember(),
     name: 'Anette',
@@ -78,16 +89,16 @@ export function defaultProject() {
       [rank]: '#30',
       [mentions]: 'Cody (143), Devon (77), Safoof (47)',
       [emoji]: '😭',
+      [active]: 'October / Fridays',
     },
   };
   return {
-    version: 1,
+    version: PROJECT_VERSION,
     event: {
       title: 'Fireside',
       subtitle: 'Recap',
       year: '2026',
       admit: '',
-      serialPrefix: 'FSR',
       finePrint:
         'Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, {name}.',
     },
@@ -105,7 +116,6 @@ export function defaultProject() {
       ink: '#f2efe9',
       muted: '#8e8a85',
       exportScale: 1,
-      exportFormat: 'png',
     },
     fields,
     members: [member],
@@ -149,6 +159,24 @@ export function normalizeProject(p) {
   };
   if (!out.members.length) out.members = [blankMember()];
   if (!out.members.some((m) => m.id === out.activeId)) out.activeId = out.members[0].id;
+
+  // v1 → v2: the stub became three slots. The first emoji keeps its tile;
+  // "Most active" and a placeholder third slot are added after it.
+  if ((Number(p.version) || 1) < 2) {
+    out.fields = out.fields.map((f) => ({ ...f }));
+    const emoji = out.fields.find((f) => f.type === 'emoji');
+    if (emoji) emoji.stub = true;
+    const [tile, ...rest] = stubDefaults();
+    const taken = new Set(out.fields.map((f) => String(f.label).trim().toLowerCase()));
+    for (const f of emoji ? rest : [tile, ...rest]) {
+      if (taken.has(f.label.toLowerCase())) continue;
+      out.fields.push(f);
+    }
+  }
+  out.version = PROJECT_VERSION;
+  // Retired settings: the serial number and JPEG export (cards are transparent PNGs now).
+  delete out.event.serialPrefix;
+  delete out.style.exportFormat;
   return out;
 }
 

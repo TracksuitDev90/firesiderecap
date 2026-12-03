@@ -209,7 +209,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
   height: auto;
   max-width: calc(100% - 56px);
   max-height: calc(100% - 36px);
-  border-radius: 6px;
+  /* The canvas is transparent outside the ticket, so the shadow follows its silhouette. */
   filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.5));
   touch-action: none;
 }
@@ -496,7 +496,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
   .save-state { display: none; }
   .actions .btn.primary span { display: none; }
   .actions .btn.primary { padding: 0 10px; }
-  .stage-canvas { flex: none; height: min(78vh, 118vw); }
+  .stage-canvas { flex: none; height: min(80vh, 142vw); }
   #card { max-width: calc(100% - 32px); max-height: calc(100% - 16px); }
   .stage-bar { flex-wrap: wrap; padding: 8px 16px 16px; }
   .hint { order: 3; flex-basis: 100%; }
