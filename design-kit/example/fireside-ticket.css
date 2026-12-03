@@ -1,0 +1,276 @@
+/*
+ * Fireside Recap ticket, in plain HTML + CSS.
+ *
+ * A web version of the studio's canvas card, built from the kit's tokens, fonts,
+ * SVG silhouette, grain texture and glass tiles. It scales to any width: every
+ * size is in "card pixels" (the card is 1000 × 1440) times --u.
+ *
+ * Usage: see ticket.html. Put an accent class from tokens.css on the ticket,
+ * e.g. <article class="fs-ticket fs-accent-cobalt">.
+ */
+
+@import url('../fonts/fonts.css');
+@import url('../tokens/tokens.css');
+
+.fs-ticket {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1000 / 1440;
+  container-type: inline-size;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--fs-ink);
+  background: var(--fs-backdrop);
+  /* The silhouette: rounded corners, side notches, scalloped foot. */
+  -webkit-mask: url('../svg/ticket-mask.svg') 0 0 / 100% 100% no-repeat;
+  mask: url('../svg/ticket-mask.svg') 0 0 / 100% 100% no-repeat;
+  font-family: var(--fs-font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+/* 1 card pixel. Container units resolve against .fs-ticket for everything inside it. */
+.fs-ticket > * { --u: calc(100cqw / 1000); }
+.fs-ticket * { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ------------------------------------------------------------ layers -- */
+
+.fs-layer { position: absolute; inset: 0; pointer-events: none; }
+
+/* What the glass sits on: soft accent glows. */
+.fs-backdrop {
+  background:
+    radial-gradient(circle calc(640 * var(--u)) at calc(906 * var(--u)) calc(121 * var(--u)),
+      color-mix(in srgb, var(--fs-accent) 45%, transparent),
+      color-mix(in srgb, var(--fs-accent) 17%, transparent) 45%, transparent),
+    radial-gradient(circle calc(720 * var(--u)) at calc(-15 * var(--u)) calc(904 * var(--u)),
+      color-mix(in srgb, var(--fs-hue-2) 24%, transparent),
+      color-mix(in srgb, var(--fs-hue-2) 9%, transparent) 45%, transparent),
+    radial-gradient(circle calc(600 * var(--u)) at calc(664 * var(--u)) calc(1442 * var(--u)),
+      color-mix(in srgb, var(--fs-hue-1) 41%, transparent),
+      color-mix(in srgb, var(--fs-hue-1) 16%, transparent) 45%, transparent),
+    var(--fs-backdrop);
+  background-blend-mode: screen, screen, screen, normal;
+}
+
+/* The glass itself. */
+.fs-glass { background: var(--fs-glass); }
+
+/* Photo area. Without a photo it's a hypercolor field in the member's hues. */
+.fs-hero {
+  bottom: auto;
+  height: calc(var(--fs-hero-height, 520) * var(--u));
+  opacity: 0.9;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.55), transparent calc(230 * var(--u))),
+    radial-gradient(circle calc(400 * var(--u)) at 46% 42%, rgb(0 0 0 / 0.7), transparent),
+    radial-gradient(circle calc(470 * var(--u)) at 14% 22%, color-mix(in srgb, var(--fs-accent) 85%, transparent), color-mix(in srgb, var(--fs-accent) 25%, transparent) 55%, transparent),
+    radial-gradient(circle calc(520 * var(--u)) at 88% 12%, color-mix(in srgb, var(--fs-hue-1) 85%, transparent), color-mix(in srgb, var(--fs-hue-1) 25%, transparent) 55%, transparent),
+    radial-gradient(circle calc(380 * var(--u)) at 62% 74%, color-mix(in srgb, var(--fs-accent) 85%, transparent), color-mix(in srgb, var(--fs-accent) 25%, transparent) 55%, transparent),
+    radial-gradient(circle calc(420 * var(--u)) at 8% 86%, color-mix(in srgb, var(--fs-hue-2) 70%, transparent), transparent),
+    radial-gradient(circle calc(400 * var(--u)) at 96% 72%, color-mix(in srgb, var(--fs-hue-3) 80%, transparent), transparent),
+    var(--fs-deep);
+  background-blend-mode: normal, multiply, screen, screen, screen, screen, screen, normal;
+  -webkit-mask-image: linear-gradient(#000 40%, rgb(0 0 0 / 0.7) 61%, rgb(0 0 0 / 0.25) 82%, transparent);
+  mask-image: linear-gradient(#000 40%, rgb(0 0 0 / 0.7) 61%, rgb(0 0 0 / 0.25) 82%, transparent);
+}
+/* With a photo: <div class="fs-layer fs-hero fs-hero--photo"><img src="avatar.jpg" alt=""></div>
+   Black & white plus the accent's colour ≈ the studio's duotone treatment. */
+.fs-hero--photo { background: linear-gradient(rgb(0 0 0 / 0.55), transparent calc(230 * var(--u))), var(--fs-ticket); }
+.fs-hero--photo img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%;
+  filter: grayscale(1) contrast(1.2) brightness(0.8);
+  z-index: -1;
+}
+.fs-hero--photo::after {
+  content: ''; position: absolute; inset: 0;
+  background: var(--fs-accent); mix-blend-mode: color; opacity: 0.85;
+}
+
+.fs-sheen { background: linear-gradient(155deg, rgb(255 255 255 / 0.05), transparent 50%); }
+
+/* Film grain: the same tile twice, overlay then screen. --fs-grain scales both. */
+.fs-grain {
+  background: url('../textures/grain.png') 0 0 / calc(384 * var(--u)) repeat;
+  mix-blend-mode: overlay;
+  opacity: calc(var(--fs-grain-overlay) * var(--fs-grain, 1));
+}
+.fs-grain::after {
+  content: ''; position: absolute; inset: 0;
+  background: inherit;
+  mix-blend-mode: screen;
+  opacity: 0.155; /* 0.085 / 0.55: the screen pass relative to the overlay pass */
+}
+.fs-grain--top { --fs-grain: 0.3; } /* lighter grain over the type */
+
+/* Glass edge: a hairline that fades down the ticket. */
+.fs-edge { background: url('../svg/ticket-outline.svg') 0 0 / 100% 100% no-repeat; }
+
+/* Perforation between the body and the stub. */
+.fs-perforation {
+  inset: auto 0 auto 0;
+  top: calc(1116 * var(--u));
+  height: calc(8 * var(--u));
+  background: url('../svg/perforation.svg') 0 0 / 100% 100% no-repeat;
+}
+
+/* ------------------------------------------------------------- type -- */
+
+.fs-label {
+  display: block;
+  font: 600 calc(16.5 * var(--u)) / 1 var(--fs-font-ui);
+  letter-spacing: var(--fs-label-tracking);
+  text-transform: uppercase;
+  color: var(--fs-muted);
+  margin-bottom: calc(17 * var(--u));
+}
+
+.fs-head {
+  position: absolute;
+  top: calc(56 * var(--u));
+  left: calc(var(--fs-pad) * var(--u));
+  right: calc(var(--fs-pad) * var(--u));
+}
+.fs-title {
+  font: 800 calc(28 * var(--u)) / 1 var(--fs-font-display);
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+.fs-subtitle {
+  font: italic 400 calc(34 * var(--u)) / 1 var(--fs-font-serif);
+  color: color-mix(in srgb, var(--fs-ink) 78%, transparent);
+  margin-top: calc(9 * var(--u));
+}
+
+/* Body: stacked from the perforation upwards, like the studio does. */
+.fs-body {
+  position: absolute;
+  left: calc(var(--fs-pad) * var(--u));
+  right: calc(var(--fs-pad) * var(--u));
+  bottom: calc((var(--fs-stub-height) + var(--fs-space-above-stub)) * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--fs-space-block) * var(--u));
+}
+
+.fs-name {
+  font: 800 calc(var(--fs-name-size) * var(--u)) / 0.98 var(--fs-font-display);
+  letter-spacing: var(--fs-display-tracking);
+  color: var(--fs-accent);
+  margin-left: -0.04em;
+  margin-bottom: calc(18 * var(--u)); /* name sits apart from the stats: ~100 card px of air */
+  overflow-wrap: anywhere;
+  /* Chromatic aura: two blurred, hue-shifted ghosts. */
+  text-shadow:
+    calc(-3.15 * var(--u)) calc(-1.4 * var(--u)) calc(10.5 * var(--u)) color-mix(in srgb, var(--fs-aura-a) 53%, transparent),
+    calc(3.15 * var(--u)) calc(1.75 * var(--u)) calc(10.5 * var(--u)) color-mix(in srgb, var(--fs-aura-b) 50%, transparent);
+}
+
+.fs-quote {
+  font: italic 400 calc(48 * var(--u)) / 1.1 var(--fs-font-serif);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+  margin: calc(-7 * var(--u)) 0 calc(-13 * var(--u)) -0.02em; /* space measured baseline to baseline */
+}
+
+.fs-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(var(--fs-space-stat-col) * var(--u));
+  row-gap: calc(var(--fs-space-stat-row) * var(--u));
+}
+.fs-stats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fs-stat--row { grid-column: 1 / -1; }
+.fs-stat__value {
+  display: block;
+  font: 800 calc(var(--fs-stat-size) * var(--u)) / 0.74 var(--fs-font-display);
+  letter-spacing: -0.03em;
+  color: var(--fs-accent);
+  margin: calc(5 * var(--u)) 0 0 -0.03em;
+  white-space: nowrap;
+}
+.fs-stats--3 .fs-stat__value { font-size: calc(var(--fs-stat-size-3up) * var(--u)); }
+
+.fs-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(40 * var(--u));
+  font: 600 calc(35 * var(--u)) / 1.4 var(--fs-font-ui);
+  letter-spacing: -0.015em;
+  margin: calc(-9 * var(--u)) 0 calc(-13 * var(--u)); /* last baseline sits on the body's bottom edge */
+}
+.fs-list sup {
+  font: 500 calc(18 * var(--u)) / 1 var(--fs-font-mono);
+  letter-spacing: 0;
+  color: var(--fs-accent);
+  margin-left: calc(7 * var(--u));
+  vertical-align: calc(14 * var(--u));
+}
+
+/* -------------------------------------------------------------- stub -- */
+
+.fs-stub {
+  position: absolute;
+  left: calc(var(--fs-pad) * var(--u));
+  right: calc(var(--fs-pad) * var(--u));
+  top: calc((var(--fs-perforation-y) + 52) * var(--u));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: calc(var(--fs-space-stat-col) * var(--u));
+}
+.fs-stub__value {
+  display: block;
+  font: 800 calc(var(--fs-stub-size) * var(--u)) / 0.74 var(--fs-font-display);
+  letter-spacing: -0.03em;
+  color: var(--fs-accent);
+  margin-left: -0.03em;
+  white-space: nowrap;
+}
+.fs-stub__sub {
+  display: block;
+  font: italic 400 calc(var(--fs-stub-sub-size) * var(--u)) / 1 var(--fs-font-serif);
+  color: color-mix(in srgb, var(--fs-ink) 86%, transparent);
+  margin-top: calc(13 * var(--u));
+}
+.fs-stub__empty {
+  display: block;
+  width: calc(44 * var(--u));
+  height: calc(3 * var(--u));
+  margin-top: calc(13 * var(--u));
+  background: color-mix(in srgb, var(--fs-ink) 28%, transparent);
+}
+
+/* Glass emoji tile: the pre-rendered tile (with its glow) plus the emoji on top. */
+.fs-tile {
+  position: relative;
+  width: calc(var(--fs-tile) * var(--u));
+  height: calc(var(--fs-tile) * var(--u));
+  display: grid;
+  place-items: center;
+}
+.fs-tile__glass {
+  position: absolute;
+  inset: calc(-80 * var(--u)); /* tile PNGs carry 80 card px of glow on every side */
+  width: calc(100% + 160 * var(--u));
+  height: calc(100% + 160 * var(--u));
+}
+.fs-tile__emoji {
+  position: relative;
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+  font-size: calc(58 * var(--u));
+  line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(8 * var(--u)) rgb(0 0 0 / 0.4));
+}
+
+.fs-fineprint {
+  position: absolute;
+  left: calc(var(--fs-pad) * var(--u));
+  bottom: calc(39 * var(--u));
+  max-width: calc(660 * var(--u));
+  font: 400 calc(17 * var(--u)) / calc(25 * var(--u)) var(--fs-font-ui);
+  letter-spacing: 0.005em;
+  color: color-mix(in srgb, var(--fs-ink) 50%, transparent);
+}

@@ -117,10 +117,20 @@ src/assets.js       image + Twemoji loading
 src/color.js        colour utilities + accent extraction
 src/csv.js, src/zip.js, src/storage.js
 assets/fonts/       woff2 files (Latin + Latin Extended)
+design-kit/         style guide, tokens, fonts, SVGs and textures for building in the card's style
+tools/              build-design-kit.cjs: regenerates design-kit/ from the renderer
 ```
 
 The card is drawn on a `<canvas>` at its exact export size and clipped to the ticket's silhouette,
 so the preview is exactly what you download, in every browser.
+
+## Design kit
+
+[`design-kit/`](design-kit/) has everything needed to design or build in the style of the cards:
+a style guide (`design-kit/index.html`), design tokens for CSS and Figma, the fonts, the ticket
+shape as SVG, the grain texture, glass emoji tiles, blank tickets and the ticket rebuilt in HTML/CSS.
+See [its README](design-kit/README.md). If the card design changes, run
+`node tools/build-design-kit.cjs` to regenerate it.
 
 ## Credits
 

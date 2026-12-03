@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fireside Recap: design kit</title>
+    <link rel="icon" href="svg/logo-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="example/fireside-ticket.css" />
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(70% 40% at 50% 0%, color-mix(in srgb, var(--fs-vermilion) 12%, transparent), transparent 70%),
+          radial-gradient(circle at 1px 1px, #ffffff0d 1px, transparent 0) 0 0 / 22px 22px,
+          #0a0a0c;
+        color: var(--fs-ink);
+        font: 400 16px/1.55 var(--fs-font-ui);
+        -webkit-font-smoothing: antialiased;
+      }
+      a { color: inherit; text-decoration-color: color-mix(in srgb, var(--fs-ink) 35%, transparent); text-underline-offset: 3px; }
+      a:hover { text-decoration-color: var(--fs-vermilion); }
+      code { font: 500 0.86em var(--fs-font-mono); background: #ffffff0f; border: 1px solid #ffffff14; padding: 1px 6px; border-radius: 6px; }
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 0 32px; }
+
+      /* type helpers, in the card's voice */
+      .eyebrow { font: 600 12px/1 var(--fs-font-ui); letter-spacing: var(--fs-label-tracking); text-transform: uppercase; color: var(--fs-muted); }
+      .serif { font-family: var(--fs-font-serif); font-style: italic; }
+      .display { font-family: var(--fs-font-display); font-weight: 800; letter-spacing: var(--fs-display-tracking); }
+      .muted { color: var(--fs-muted); }
+
+      header.top { padding: 72px 0 40px; }
+      .lockup .t { font: 800 15px/1 var(--fs-font-display); letter-spacing: -0.015em; text-transform: uppercase; }
+      .lockup .s { font: italic 400 19px/1.2 var(--fs-font-serif); color: color-mix(in srgb, var(--fs-ink) 78%, transparent); }
+      h1 { margin: 44px 0 18px; font: 800 clamp(48px, 8vw, 104px)/0.95 var(--fs-font-display); letter-spacing: var(--fs-display-tracking); color: var(--fs-vermilion);
+        text-shadow: -3px -1.4px 10px color-mix(in srgb, #feff48 53%, transparent), 3px 1.7px 10px color-mix(in srgb, #ff1fd8 50%, transparent); }
+      .lede { max-width: 640px; font-size: 19px; color: color-mix(in srgb, var(--fs-ink) 82%, transparent); margin: 0; }
+      .hero-shot { display: block; width: 100%; margin: 48px 0 0; border-radius: 18px; border: 1px solid #ffffff12; }
+
+      section.block { padding: 72px 0; border-top: 1px solid #ffffff10; }
+      section.block > .wrap > .eyebrow { display: block; margin-bottom: 14px; }
+      h2 { margin: 0 0 12px; font: 800 clamp(30px, 4vw, 44px)/1 var(--fs-font-display); letter-spacing: -0.03em; }
+      h2 + p { margin: 0 0 36px; max-width: 680px; color: color-mix(in srgb, var(--fs-ink) 78%, transparent); }
+      h3 { margin: 0 0 10px; font: 600 12px/1 var(--fs-font-ui); letter-spacing: var(--fs-label-tracking); text-transform: uppercase; color: var(--fs-muted); }
+
+      .grid { display: grid; gap: 16px; }
+      .card { background: #111114; border: 1px solid #ffffff12; border-radius: 16px; padding: 20px; }
+
+      /* colour */
+      .base { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 28px; }
+      .chip { height: 96px; border-radius: 12px; margin-bottom: 12px; box-shadow: inset 0 0 0 1px #ffffff1a; }
+      .meta { font: 500 12.5px/1.5 var(--fs-font-mono); color: var(--fs-muted); }
+      .meta b { font: 600 14px/1.4 var(--fs-font-ui); color: var(--fs-ink); display: block; }
+      .accents { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+      .swatch { position: relative; height: 128px; border-radius: 12px; background: var(--fs-accent); color: var(--fs-on-accent); padding: 12px 14px; margin-bottom: 12px;
+        display: flex; flex-direction: column; justify-content: space-between; }
+      .swatch .aa { font: 800 30px/1 var(--fs-font-display); letter-spacing: -0.03em; }
+      .aura { display: flex; gap: 6px; }
+      .aura i { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px #00000030; }
+
+      /* type */
+      .specimen { display: grid; grid-template-columns: 280px 1fr; gap: 28px; align-items: baseline; padding: 26px 0; border-bottom: 1px solid #ffffff10; }
+      .specimen:last-child { border-bottom: 0; }
+      .specimen .spec { font: 500 12.5px/1.6 var(--fs-font-mono); color: var(--fs-muted); }
+      .specimen .spec b { display: block; font: 600 14px/1.4 var(--fs-font-ui); color: var(--fs-ink); margin-bottom: 4px; }
+      .sp-name { font: 800 96px/0.98 var(--fs-font-display); letter-spacing: -0.035em; color: var(--fs-vermilion);
+        text-shadow: -2.3px -1px 7.6px color-mix(in srgb, #feff48 53%, transparent), 2.3px 1.3px 7.6px color-mix(in srgb, #ff1fd8 50%, transparent); }
+      .sp-title { font: 800 28px/1 var(--fs-font-display); letter-spacing: -0.015em; text-transform: uppercase; }
+      .sp-subtitle { font: italic 400 34px/1 var(--fs-font-serif); color: color-mix(in srgb, var(--fs-ink) 78%, transparent); }
+      .sp-label { font: 600 16.5px/1 var(--fs-font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--fs-muted); }
+      .sp-quote { font: italic 400 48px/1.1 var(--fs-font-serif); letter-spacing: -0.005em; }
+      .sp-stat { font: 800 98px/0.9 var(--fs-font-display); letter-spacing: -0.03em; color: var(--fs-vermilion); }
+      .sp-list { font: 600 35px/1.4 var(--fs-font-ui); letter-spacing: -0.015em; }
+      .sp-list sup { font: 500 18px/1 var(--fs-font-mono); color: var(--fs-vermilion); margin-left: 7px; vertical-align: 14px; }
+      .sp-stub { font: 800 40px/1 var(--fs-font-display); letter-spacing: -0.03em; color: var(--fs-vermilion); }
+      .sp-stub + .sp-sub { display: block; font: italic 400 32px/1.3 var(--fs-font-serif); color: color-mix(in srgb, var(--fs-ink) 86%, transparent); }
+      .sp-fine { font: 400 17px/25px var(--fs-font-ui); color: color-mix(in srgb, var(--fs-ink) 50%, transparent); max-width: 660px; }
+      .fonts { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); margin-top: 36px; }
+      .fonts .card div:first-child { font-size: 34px; line-height: 1.15; margin-bottom: 10px; }
+
+      /* anatomy */
+      .anatomy { grid-template-columns: minmax(260px, 420px) 1fr; gap: 48px; align-items: start; }
+      .anatomy img { width: 100%; display: block; }
+      dl.specs { display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; margin: 0 0 32px; }
+      dl.specs dt { font: 500 13px/1.5 var(--fs-font-mono); color: var(--fs-ink); white-space: nowrap; }
+      dl.specs dd { margin: 0; color: color-mix(in srgb, var(--fs-ink) 75%, transparent); }
+      ol.layers { margin: 0; padding-left: 22px; color: color-mix(in srgb, var(--fs-ink) 78%, transparent); }
+      ol.layers li { margin-bottom: 8px; }
+      ol.layers b { color: var(--fs-ink); font-weight: 600; }
+
+      .space { display: grid; gap: 14px; }
+      .space div { display: grid; grid-template-columns: 170px 70px 1fr; align-items: center; gap: 16px; font-size: 14px; }
+      .space i { display: block; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--fs-vermilion) 70%, transparent); }
+      .space code { justify-self: start; }
+
+      /* components */
+      .components { grid-template-columns: minmax(280px, 400px) 1fr; gap: 48px; align-items: start; }
+      .tiles { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+      .tiles figure { margin: 0; text-align: center; }
+      .tiles img { width: 100%; display: block; }
+      .tiles figcaption { font: 500 11px/1 var(--fs-font-mono); color: var(--fs-muted); margin-top: -6px; }
+
+      .effects { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+      .grain-demo { height: 180px; border-radius: 12px; position: relative; overflow: hidden; background: linear-gradient(180deg, var(--fs-deep, #4d1709), #131315 85%); }
+      .grain-demo::before, .grain-demo::after { content: ''; position: absolute; inset: 0 0 0 50%; background: url('textures/grain.png') 0 0 / 192px; }
+      .grain-demo::before { mix-blend-mode: overlay; opacity: 0.22; }
+      .grain-demo::after { mix-blend-mode: screen; opacity: 0.034; }
+      .grain-demo span { position: absolute; bottom: 10px; z-index: 1; font: 500 11px/1 var(--fs-font-mono); color: #ffffff80; }
+      .grain-demo span:first-child { left: 12px; } .grain-demo span:last-child { left: calc(50% + 12px); }
+      .aura-demo { height: 180px; border-radius: 12px; display: grid; place-items: center; background: #131315; font: 800 64px/1 var(--fs-font-display); letter-spacing: -0.035em; color: var(--fs-vermilion);
+        text-shadow: -3.15px -1.4px 10.5px color-mix(in srgb, #feff48 53%, transparent), 3.15px 1.75px 10.5px color-mix(in srgb, #ff1fd8 50%, transparent); }
+      .edge-demo { height: 180px; border-radius: 12px; display: grid; place-items: center; background: #313338; }
+      .edge-demo img { height: 164px; }
+      .blanks { grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 20px; padding: 28px; border-radius: 16px; background: var(--fs-discord-dark); }
+      .blanks img { width: 100%; display: block; }
+
+      table.files { width: 100%; border-collapse: collapse; font-size: 15px; }
+      table.files td { padding: 14px 16px 14px 0; border-bottom: 1px solid #ffffff10; vertical-align: top; }
+      table.files td:first-child { white-space: nowrap; width: 1%; }
+      footer { padding: 48px 0 80px; color: var(--fs-muted); font-size: 14px; border-top: 1px solid #ffffff10; }
+
+      @media (max-width: 860px) {
+        .anatomy, .components { grid-template-columns: 1fr; }
+        .blanks { grid-template-columns: repeat(2, 1fr); }
+        .specimen { grid-template-columns: 1fr; gap: 10px; }
+        .sp-name { font-size: 64px; } .sp-stat { font-size: 64px; } .sp-quote { font-size: 34px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <div class="lockup"><div class="t">Fireside</div><div class="s">Recap 2026</div></div>
+        <h1>Design kit</h1>
+        <p class="lede">Everything you need to build in the style of the Fireside Recap cards: fonts, colours, type, the ticket shape, textures, glass tiles and a working HTML/CSS ticket. All of it is generated from the same renderer that makes the cards, so it matches them exactly.</p>
+        <img class="hero-shot" src="cards/three-cards-on-discord.jpg" alt="Three recap cards on Discord's dark theme" />
+      </div>
+    </header>
+
+    <section class="block" id="colour">
+      <div class="wrap">
+        <span class="eyebrow">01</span>
+        <h2>Colour</h2>
+        <p>Dark glass and warm off-white text. Each member gets one accent colour, used for their name, every stat, list counts and the emoji tile. Use one accent per ticket, never two.</p>
+        <h3>Base</h3>
+        <div class="grid base">
+          <div class="card"><div class="chip" style="background:var(--fs-backdrop)"></div><div class="meta"><b>Backdrop</b>#08080a · behind the glass</div></div>
+          <div class="card"><div class="chip" style="background:var(--fs-ticket)"></div><div class="meta"><b>Ticket glass</b>#131315 at 82.5% over the backdrop</div></div>
+          <div class="card"><div class="chip" style="background:var(--fs-ink)"></div><div class="meta"><b>Ink</b>#f2efe9 · text</div></div>
+          <div class="card"><div class="chip" style="background:var(--fs-muted)"></div><div class="meta"><b>Muted</b>#8e8a85 · labels</div></div>
+        </div>
+        <h3>Accents</h3>
+        <div class="grid accents" id="accents"></div>
+        <p class="muted" style="margin:16px 0 0;font-size:14px">The two dots are the name's chromatic aura: a pair of blurred, hue-shifted ghosts behind it. Every value is in <code>tokens/tokens.css</code> as an accent class, e.g. <code>.fs-accent-cobalt</code>.</p>
+      </div>
+    </section>
+
+    <section class="block" id="type">
+      <div class="wrap">
+        <span class="eyebrow">02</span>
+        <h2>Type</h2>
+        <p>Three voices. A heavy, wide display face for the name and numbers, a tracked-out grotesk for labels and a soft italic serif for anything said with feeling. Sizes are card pixels on a 1000 px wide card.</p>
+        <div class="specimen"><div class="spec"><b>Name</b>Unbounded 800 · 132 · −3.5% · 0.98<br />accent + aura</div><div class="sp-name">Anette</div></div>
+        <div class="specimen"><div class="spec"><b>Event title</b>Unbounded 800 · 28 · −1.5% · caps</div><div class="sp-title">Fireside</div></div>
+        <div class="specimen"><div class="spec"><b>Subtitle</b>Instrument Serif italic · 34<br />ink 78%</div><div class="sp-subtitle">Recap 2026</div></div>
+        <div class="specimen"><div class="spec"><b>Label</b>Inter Tight 600 · 16.5 · +16% · caps<br />muted</div><div class="sp-label">This year your vibes were</div></div>
+        <div class="specimen"><div class="spec"><b>Quote</b>Instrument Serif italic · 48 · 1.1<br />curly quotes, balanced lines</div><div class="sp-quote">“aurora’s mom, monster fueled top ramen champion”</div></div>
+        <div class="specimen"><div class="spec"><b>Stat</b>Unbounded 800 · 98 (78 in rows of 3) · −3%<br />one size per card</div><div class="sp-stat">20,408</div></div>
+        <div class="specimen"><div class="spec"><b>Ranked list</b>Inter Tight 600 · 35 · −1.5%<br />count: JetBrains Mono 500 · 18 · accent</div><div class="sp-list">Cody<sup>143</sup>&nbsp;&nbsp;&nbsp; Devon<sup>77</sup></div></div>
+        <div class="specimen"><div class="spec"><b>Stub value</b>Unbounded 800 · 40, accent<br />Instrument Serif italic · 32, ink 86%</div><div><span class="sp-stub">October</span><span class="sp-sub">Fridays</span></div></div>
+        <div class="specimen"><div class="spec"><b>Fine print</b>Inter Tight 400 · 17 / 25<br />ink 50%, max 2 lines</div><div class="sp-fine">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Anette.</div></div>
+        <div class="grid fonts">
+          <div class="card"><div class="display">Aa 123</div><div class="meta"><b>Unbounded</b>800 · display · SIL OFL</div></div>
+          <div class="card"><div style="font-weight:600">Aa 123</div><div class="meta"><b>Inter Tight</b>400–800 · UI · SIL OFL</div></div>
+          <div class="card"><div class="serif">Aa 123</div><div class="meta"><b>Instrument Serif</b>400 + italic · SIL OFL</div></div>
+          <div class="card"><div style="font-family:var(--fs-font-mono);font-weight:500">Aa 123</div><div class="meta"><b>JetBrains Mono</b>500 · counts · SIL OFL</div></div>
+        </div>
+        <p class="muted" style="margin:16px 0 0;font-size:14px">Also bundled, as alternative display faces in the studio: Archivo Black, Bricolage Grotesque and Syne. All fonts are in <code>fonts/</code> with a ready <code>fonts.css</code>.</p>
+      </div>
+    </section>
+
+    <section class="block" id="anatomy">
+      <div class="wrap">
+        <span class="eyebrow">03</span>
+        <h2>The ticket</h2>
+        <p>A glass admission ticket. Content stacks up from the perforation, and the name sits apart from it like a headline. Below the perforation, the stub holds three equal columns.</p>
+        <div class="grid anatomy">
+          <img src="svg/ticket-guides.svg" alt="Ticket outline with padding and perforation guides" />
+          <div>
+            <dl class="specs">
+              <dt>1000 × 1440</dt><dd>Card size. Exports are transparent PNGs of just the ticket.</dd>
+              <dt>radius 44</dt><dd>Top and bottom corners.</dd>
+              <dt>padding 68</dt><dd>Left and right. Content width 864.</dd>
+              <dt>notches r30</dt><dd>Half-circle bites on both sides, centred on the perforation.</dd>
+              <dt>y 1120</dt><dd>Perforation: dots 4 px, 13 px apart, ink 42%.</dd>
+              <dt>stub 320</dt><dd>Three columns, 40 apart. Labels at y 1174. Fine print along the foot.</dd>
+              <dt>scallops r6</dt><dd>Along the bottom edge, about 24 px apart.</dd>
+              <dt>tile 112</dt><dd>Glass emoji tile, a superellipse (n = 4.6). The emoji is 58% of the tile.</dd>
+            </dl>
+            <h3>Layers, back to front</h3>
+            <ol class="layers">
+              <li><b>Backdrop</b>: #08080a with three soft accent glows.</li>
+              <li><b>Glass</b>: #131315 at 82.5%, so the glows tint it.</li>
+              <li><b>Photo field</b>: the member's photo in accent duotone, or a hypercolor gradient in their hues. Fades out from 40% of its height.</li>
+              <li><b>Sheen</b>: white 5% diagonal.</li>
+              <li><b>Grain</b>: <code>grain.png</code>, overlay 22% plus screen 3.4%.</li>
+              <li><b>Type and stub.</b></li>
+              <li><b>Glass edge</b>: a 1.5 px white hairline, 22% at the top fading to 6% then 12%.</li>
+              <li><b>Top grain</b> at 30% strength, so the type sits in the same film.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="spacing">
+      <div class="wrap">
+        <span class="eyebrow">04</span>
+        <h2>Spacing</h2>
+        <p>Generous and even, so the eye can track every number. On busy cards everything scales down together; the ratios stay the same.</p>
+        <div class="space">
+          <div><span>Label → value</span><code>20</code><i style="width:20px"></i></div>
+          <div><span>Stat row → row</span><code>48</code><i style="width:48px"></i></div>
+          <div><span>Stat column gap</span><code>40</code><i style="width:40px"></i></div>
+          <div><span>Block → block</span><code>58</code><i style="width:58px"></i></div>
+          <div><span>Last block → perforation</span><code>72</code><i style="width:72px"></i></div>
+          <div><span>Name → first label</span><code>~100</code><i style="width:100px"></i></div>
+          <div><span>Side padding</span><code>68</code><i style="width:68px"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="components">
+      <div class="wrap">
+        <span class="eyebrow">05</span>
+        <h2>Components</h2>
+        <p>The ticket below is plain HTML and CSS, not an image: see <a href="example/ticket.html"><code>example/ticket.html</code></a> and <code>fireside-ticket.css</code>. It scales to any width and takes any accent class. Next to it are the glass emoji tiles in every accent, with their glow.</p>
+        <div class="grid components">
+          <article class="fs-ticket fs-accent-vermilion" aria-label="Example ticket">
+            <div class="fs-layer fs-backdrop"></div>
+            <div class="fs-layer fs-glass"></div>
+            <div class="fs-layer fs-hero"></div>
+            <div class="fs-layer fs-sheen"></div>
+            <div class="fs-layer fs-grain"></div>
+            <div class="fs-layer fs-perforation"></div>
+            <header class="fs-head"><p class="fs-title">Fireside</p><p class="fs-subtitle">Recap 2026</p></header>
+            <div class="fs-body">
+              <h1 class="fs-name">Anette</h1>
+              <section><span class="fs-label">This year your vibes were</span><p class="fs-quote">“aurora’s mom, monster fueled top ramen champion”</p></section>
+              <section class="fs-stats">
+                <div class="fs-stat fs-stat--row"><span class="fs-label">Messages sent</span><span class="fs-stat__value">20,408</span></div>
+                <div class="fs-stat"><span class="fs-label">Voice hours</span><span class="fs-stat__value">107</span></div>
+                <div class="fs-stat"><span class="fs-label">Level rank</span><span class="fs-stat__value">#30</span></div>
+              </section>
+              <section><span class="fs-label">Most mentioned</span><ul class="fs-list"><li>Cody<sup>143</sup></li><li>Devon<sup>77</sup></li><li>Safoof<sup>47</sup></li></ul></section>
+            </div>
+            <section class="fs-stub">
+              <div><span class="fs-label">Top emoji</span><div class="fs-tile"><img class="fs-tile__glass" src="tiles/tile-vermilion.png" alt="" /><img class="fs-tile__emoji" src="https://cdn.jsdelivr.net/npm/@twemoji/svg@15.0.0/1f62d.svg" alt="😭" /></div></div>
+              <div><span class="fs-label">Most active</span><span class="fs-stub__value">October</span><span class="fs-stub__sub">Fridays</span></div>
+              <div><span class="fs-label">To be decided</span><span class="fs-stub__empty"></span></div>
+            </section>
+            <p class="fs-fineprint">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Anette.</p>
+            <div class="fs-layer fs-edge"></div>
+            <div class="fs-layer fs-grain fs-grain--top"></div>
+          </article>
+          <div>
+            <h3>Glass emoji tiles</h3>
+            <div class="grid tiles" id="tiles"></div>
+            <p class="muted" style="font-size:14px;margin:20px 0 0">Each tile is a 544 × 544 PNG at 2×: a 112 tile plus 80 of glow on each side, in card pixels. The dark core is meant to sit behind the emoji. For other sizes or colours, the shape is <code>svg/squircle.svg</code>.</p>
+          </div>
+        </div>
+        <h3 style="margin-top:56px">Blank tickets</h3>
+        <p class="muted" style="font-size:14px;margin:0;max-width:680px">Glass, photo field, perforation and edge, with no text and no grain, as transparent PNGs in <code>tickets/</code> (all 12 accents). Put type on top, then grain over everything. Shown here on Discord dark.</p>
+        <div class="grid blanks">
+          <img src="tickets/ticket-vermilion.png" alt="Blank vermilion ticket" loading="lazy" />
+          <img src="tickets/ticket-sunflower.png" alt="Blank sunflower ticket" loading="lazy" />
+          <img src="tickets/ticket-mint.png" alt="Blank mint ticket" loading="lazy" />
+          <img src="tickets/ticket-hot-pink.png" alt="Blank hot pink ticket" loading="lazy" />
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="effects">
+      <div class="wrap">
+        <span class="eyebrow">06</span>
+        <h2>Texture &amp; effects</h2>
+        <p>The three things that make it feel like a printed glass ticket instead of a flat graphic.</p>
+        <div class="grid effects">
+          <div class="card"><div class="grain-demo"><span>off</span><span>on</span></div><h3 style="margin-top:16px">Film grain</h3><div class="meta"><code>textures/grain.png</code> tiled, <code>mix-blend-mode: overlay</code> at 22%. It also hides banding in dark gradients.</div></div>
+          <div class="card"><div class="aura-demo">Anette</div><h3 style="margin-top:16px">Chromatic aura</h3><div class="meta">Two <code>text-shadow</code>s in the accent's aura colours: −3/−1.4 and +3/+1.75, blur 10.5.</div></div>
+          <div class="card"><div class="edge-demo"><img src="tickets/ticket-cobalt.png" alt="Blank cobalt ticket on Discord dark" /></div><h3 style="margin-top:16px">Glass edge</h3><div class="meta">A 1.5 px white hairline: 22% at the top, 6% in the middle, 12% at the foot. The path is <code>svg/ticket-outline.svg</code>.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="files">
+      <div class="wrap">
+        <span class="eyebrow">07</span>
+        <h2>Files</h2>
+        <p>Everything in this folder. Sizes are card pixels unless a file says otherwise.</p>
+        <table class="files">
+          <tr><td><code>tokens/</code></td><td><b>tokens.css</b>: CSS variables plus a class per accent. <b>tokens.json</b>: the same in W3C design-token format (Figma Tokens Studio, Style Dictionary).</td></tr>
+          <tr><td><code>fonts/</code></td><td>Every font as woff2, with <code>fonts.css</code>. All SIL Open Font License.</td></tr>
+          <tr><td><code>svg/</code></td><td><b>ticket.svg</b> (the silhouette), <b>ticket-mask.svg</b> (white, for CSS masks), <b>ticket-outline.svg</b> (glass edge), <b>ticket-guides.svg</b> (measurements), <b>perforation.svg</b>, <b>squircle.svg</b> (tile shape), <b>logo-mark.svg</b>.</td></tr>
+          <tr><td><code>textures/</code></td><td><b>grain.png</b>: 384 px tileable film grain.</td></tr>
+          <tr><td><code>tiles/</code></td><td>Glass emoji tile in all 12 accents, transparent PNG at 2×.</td></tr>
+          <tr><td><code>tickets/</code></td><td>Blank ticket in all 12 accents (glass, photo field, perforation, edge, no text or grain), transparent PNG. A base for mockups.</td></tr>
+          <tr><td><code>cards/</code></td><td>A real exported card (transparent PNG) and three cards on Discord's dark theme.</td></tr>
+          <tr><td><code>example/</code></td><td><b>fireside-ticket.css</b> + <b>ticket.html</b>: the ticket rebuilt in HTML/CSS.</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        Fonts: Unbounded, Inter Tight, Instrument Serif, JetBrains Mono, Archivo Black, Bricolage Grotesque and Syne, all SIL Open Font License, via Fontsource.
+        Emoji: Twemoji (CC-BY 4.0), the set Discord uses. Generated by <code>tools/build-design-kit.cjs</code> in the Fireside Recap Studio repo.
+      </div>
+    </footer>
+
+    <script>
+      const accents = [
+        ['Vermilion', '#ff4d1f'], ['Tangerine', '#ff8c1a'], ['Sunflower', '#ffd23f'], ['Acid', '#c6f432'],
+        ['Mint', '#3deb8f'], ['Aqua', '#3fd9e8'], ['Cobalt', '#4f7dff'], ['Violet', '#9d5cff'],
+        ['Orchid', '#d86bff'], ['Hot pink', '#ff4fa3'], ['Blush', '#ff9ec7'], ['Pearl', '#ece5d8'],
+      ];
+      const slug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      document.getElementById('accents').innerHTML = accents.map(([name, hex]) => `
+        <div class="card fs-accent-${slug(name)}">
+          <div class="swatch"><span class="aa">Aa</span><span class="aura"><i style="background:var(--fs-aura-a)"></i><i style="background:var(--fs-aura-b)"></i></span></div>
+          <div class="meta"><b>${name}</b>${hex}<br />.fs-accent-${slug(name)}</div>
+        </div>`).join('');
+      document.getElementById('tiles').innerHTML = accents.map(([name]) => `
+        <figure><img src="tiles/tile-${slug(name)}.png" alt="${name} glass tile" /><figcaption>${slug(name)}</figcaption></figure>`).join('');
+    </script>
+  </body>
+</html>
