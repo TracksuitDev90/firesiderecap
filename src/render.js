@@ -240,7 +240,7 @@ function getNoise() {
   return c;
 }
 
-/** Film grain over the ticket. Call inside the ticket clip so nothing lands on the transparent surround. */
+/** Film grain over the ticket's box (the final cut trims it to the silhouette). */
 function drawGrain(ctx, amount) {
   if (amount <= 0) return;
   ctx.save();
@@ -868,12 +868,7 @@ function drawTile(ctx, x, y, size, accent, R, emojiImg, emojiText, fallback, k) 
   ctx.textBaseline = 'alphabetic';
 }
 
-function drawStub(ctx, project, member, L, assets, R, k) {
-  const { event: ev, style: st } = project;
-  const { stub } = L;
-  const bottom = T.y + T.h;
-
-  // Perforation.
+function drawPerforation(ctx, st) {
   ctx.save();
   ctx.setLineDash([0.1, 13]);
   ctx.lineCap = 'round';
@@ -884,6 +879,12 @@ function drawStub(ctx, project, member, L, assets, R, k) {
   ctx.lineTo(T.x + T.w - NOTCH - 18, PERF_Y);
   ctx.stroke();
   ctx.restore();
+}
+
+function drawStub(ctx, project, member, L, assets, R, k) {
+  const { event: ev, style: st } = project;
+  const { stub } = L;
+  const bottom = T.y + T.h;
 
   // Slots: label on top, value below, on the same column grid as the body.
   const labelTop = PERF_Y + 54;
@@ -938,10 +939,11 @@ function drawStub(ctx, project, member, L, assets, R, k) {
 /**
  * Draw one member's card. `assets` = { avatar, emoji: Map<fieldId, img> }.
  * The canvas is the ticket itself; everything outside its silhouette (corners,
- * side notches, scalloped foot) is left transparent.
+ * side notches, scalloped foot) is left transparent. `blank` draws the ticket
+ * (glass, photo field, perforation, edge) without any text or stub contents.
  * Returns geometry the editor uses for drag-to-reposition.
  */
-export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
+export function drawCard(canvas, { project, member, assets = {}, scale = 1, blank = false }) {
   const k = scale;
   const W = Math.round(CARD_W * k), H = Math.round(CARD_H * k);
   if (canvas.width !== W) canvas.width = W;
@@ -962,9 +964,10 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
 
   const L = layoutCard(ctx, project, member, assets.emoji);
 
+  // Everything is painted within the ticket's bounding box, then cut to the
+  // silhouette once at the end. (Clipping each layer instead stacks the
+  // anti-aliased edge pixels and leaves the curves slightly jagged.)
   ctx.save();
-  ticketPath(ctx);
-  ctx.clip();
 
   // Glass over its backdrop.
   drawBackdrop(ctx, st, accent, R);
@@ -996,16 +999,19 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
   // Texture pass (image + glass get the full grain).
   drawGrain(ctx, st.grain);
 
-  drawHeader(ctx, project, L.font);
-  drawName(ctx, member, L, st, k);
-  let y = L.contentTop;
-  for (const b of L.blocks) {
-    b.draw(y);
-    y += b.h + L.gap;
+  drawPerforation(ctx, st);
+  if (!blank) {
+    drawHeader(ctx, project, L.font);
+    drawName(ctx, member, L, st, k);
+    let y = L.contentTop;
+    for (const b of L.blocks) {
+      b.draw(y);
+      y += b.h + L.gap;
+    }
+    drawStub(ctx, project, member, L, assets, seeded(seed ^ 0x9e3779b9), k);
   }
-  drawStub(ctx, project, member, L, assets, seeded(seed ^ 0x9e3779b9), k);
 
-  // Glass edge, stroked inside the clip so the cut edge stays clean.
+  // Glass edge. Centred on the outline; the cut below keeps the inner half.
   ticketPath(ctx);
   const edge = ctx.createLinearGradient(0, T.y, 0, T.y + T.h);
   edge.addColorStop(0, 'rgba(255,255,255,0.22)');
@@ -1017,6 +1023,13 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
 
   // A lighter grain over the type keeps it cohesive without hurting legibility.
   drawGrain(ctx, st.grain * 0.3);
+
+  // Cut out the ticket: corners, side notches and scalloped foot go transparent.
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-in';
+  ticketPath(ctx);
+  ctx.fillStyle = '#000';
+  ctx.fill();
   ctx.restore();
 
   const geo = assets.avatar
@@ -1024,3 +1037,14 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
     : null;
   return { hero: { x: T.x, y: T.y, w: T.w, h: L.heroH, geo } };
 }
+
+// ---------------------------------------------------------- design kit --
+// Building blocks for tools/build-design-kit.cjs, which renders the shapes,
+// tiles and textures in design-kit/ straight from this renderer.
+
+export const geometry = Object.freeze({
+  width: CARD_W, height: CARD_H, radius: T.r, pad: PAD, notch: NOTCH, stubHeight: STUB_H,
+  perforationY: PERF_Y, contentWidth: CW, nameSize: NAME_BASE, tile: TILE, spacing: SP,
+});
+
+export { ticketPath, squircle, drawTile, getNoise, seeded, hash };

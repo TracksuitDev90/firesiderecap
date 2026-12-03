@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fireside Recap ticket: HTML/CSS example</title>
+    <link rel="stylesheet" href="fireside-ticket.css" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--fs-discord-dark);
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 420px));
+        justify-content: center;
+        gap: 40px;
+        padding: 48px 24px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      One ticket. Swap the accent class (fs-accent-vermilion, -cobalt, -mint, …)
+      and the tile image to match. Layers are drawn in this order, top of the list
+      at the back: backdrop, glass, hero, sheen, grain, content, edge, top grain.
+    -->
+    <article class="fs-ticket fs-accent-vermilion" aria-label="Anette's Fireside Recap 2026">
+      <div class="fs-layer fs-backdrop"></div>
+      <div class="fs-layer fs-glass"></div>
+      <div class="fs-layer fs-hero"></div>
+      <div class="fs-layer fs-sheen"></div>
+      <div class="fs-layer fs-grain"></div>
+      <div class="fs-layer fs-perforation"></div>
+
+      <header class="fs-head">
+        <p class="fs-title">Fireside</p>
+        <p class="fs-subtitle">Recap 2026</p>
+      </header>
+
+      <div class="fs-body">
+        <h1 class="fs-name">Anette</h1>
+        <section>
+          <span class="fs-label">This year your vibes were</span>
+          <p class="fs-quote">“aurora’s mom, monster fueled top ramen champion”</p>
+        </section>
+        <section class="fs-stats">
+          <div class="fs-stat fs-stat--row"><span class="fs-label">Messages sent</span><span class="fs-stat__value">20,408</span></div>
+          <div class="fs-stat"><span class="fs-label">Voice hours</span><span class="fs-stat__value">107</span></div>
+          <div class="fs-stat"><span class="fs-label">Level rank</span><span class="fs-stat__value">#30</span></div>
+        </section>
+        <section>
+          <span class="fs-label">Most mentioned</span>
+          <ul class="fs-list">
+            <li>Cody<sup>143</sup></li>
+            <li>Devon<sup>77</sup></li>
+            <li>Safoof<sup>47</sup></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="fs-stub">
+        <div>
+          <span class="fs-label">Top emoji</span>
+          <div class="fs-tile">
+            <img class="fs-tile__glass" src="../tiles/tile-vermilion.png" alt="" />
+            <img class="fs-tile__emoji" src="emoji/1f62d.svg" alt="😭" />
+          </div>
+        </div>
+        <div>
+          <span class="fs-label">Most active</span>
+          <span class="fs-stub__value">October</span>
+          <span class="fs-stub__sub">Fridays</span>
+        </div>
+        <div>
+          <span class="fs-label">To be decided</span>
+          <span class="fs-stub__empty"></span>
+        </div>
+      </section>
+      <p class="fs-fineprint">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Anette.</p>
+
+      <div class="fs-layer fs-edge"></div>
+      <div class="fs-layer fs-grain fs-grain--top"></div>
+    </article>
+
+    <article class="fs-ticket fs-accent-cobalt" aria-label="Cody's Fireside Recap 2026">
+      <div class="fs-layer fs-backdrop"></div>
+      <div class="fs-layer fs-glass"></div>
+      <div class="fs-layer fs-hero"></div>
+      <div class="fs-layer fs-sheen"></div>
+      <div class="fs-layer fs-grain"></div>
+      <div class="fs-layer fs-perforation"></div>
+      <header class="fs-head">
+        <p class="fs-title">Fireside</p>
+        <p class="fs-subtitle">Recap 2026</p>
+      </header>
+      <div class="fs-body">
+        <h1 class="fs-name">Cody</h1>
+        <section>
+          <span class="fs-label">This year your vibes were</span>
+          <p class="fs-quote">“certified night owl”</p>
+        </section>
+        <section class="fs-stats">
+          <div class="fs-stat fs-stat--row"><span class="fs-label">Messages sent</span><span class="fs-stat__value">15,230</span></div>
+          <div class="fs-stat"><span class="fs-label">Voice hours</span><span class="fs-stat__value">88</span></div>
+          <div class="fs-stat"><span class="fs-label">Level rank</span><span class="fs-stat__value">#12</span></div>
+        </section>
+        <section>
+          <span class="fs-label">Most mentioned</span>
+          <ul class="fs-list">
+            <li>Anette<sup>143</sup></li>
+            <li>Devon<sup>40</sup></li>
+          </ul>
+        </section>
+      </div>
+      <section class="fs-stub">
+        <div>
+          <span class="fs-label">Top emoji</span>
+          <div class="fs-tile">
+            <img class="fs-tile__glass" src="../tiles/tile-cobalt.png" alt="" />
+            <img class="fs-tile__emoji" src="emoji/1f525.svg" alt="🔥" />
+          </div>
+        </div>
+        <div>
+          <span class="fs-label">Most active</span>
+          <span class="fs-stub__value">December</span>
+          <span class="fs-stub__sub">Saturdays</span>
+        </div>
+        <div>
+          <span class="fs-label">To be decided</span>
+          <span class="fs-stub__empty"></span>
+        </div>
+      </section>
+      <p class="fs-fineprint">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Cody.</p>
+      <div class="fs-layer fs-edge"></div>
+      <div class="fs-layer fs-grain fs-grain--top"></div>
+    </article>
+  </body>
+</html>
