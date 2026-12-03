@@ -230,6 +230,12 @@ function tokensJson(k) {
   };
 }
 
+function maskDataUri(k) {
+  const G = k.geometry;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${G.width}' height='${G.height}' viewBox='0 0 ${G.width} ${G.height}'><path fill='#fff' d='${k.ticket}'/></svg>`;
+  return 'data:image/svg+xml,' + svg.replace(/%/g, '%25').replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E').replace(/"/g, "'");
+}
+
 function tokensCss(k) {
   const G = k.geometry;
   const { r, g, b } = (() => { const n = parseInt(k.style.ticket.slice(1), 16); return { r: n >> 16, g: (n >> 8) & 255, b: n & 255 }; })();
@@ -283,6 +289,10 @@ function tokensCss(k) {
     `  --fs-perforation-y: ${G.perforationY};`,
     `  --fs-stub-height: ${G.stubHeight};`,
     `  --fs-tile: ${G.tile};`,
+    '',
+    '  /* The ticket silhouette (same as svg/ticket-mask.svg), inline so it also works from file://,',
+    '     where browsers refuse to load mask images from files. mask: var(--fs-ticket-mask) 0 0 / 100% 100%; */',
+    `  --fs-ticket-mask: url("${maskDataUri(k)}");`,
     '',
     '  /* Spacing (card px) */',
     ...Object.entries(G.spacing).map(([key, v]) => `  --fs-space-${key.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}: ${v};`),

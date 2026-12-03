@@ -21,9 +21,10 @@
   overflow: hidden;
   color: var(--fs-ink);
   background: var(--fs-backdrop);
-  /* The silhouette: rounded corners, side notches, scalloped foot. */
-  -webkit-mask: url('../svg/ticket-mask.svg') 0 0 / 100% 100% no-repeat;
-  mask: url('../svg/ticket-mask.svg') 0 0 / 100% 100% no-repeat;
+  /* The silhouette: rounded corners, side notches, scalloped foot. The mask is
+     svg/ticket-mask.svg inlined in tokens.css, so it also works opened from disk. */
+  -webkit-mask: var(--fs-ticket-mask) 0 0 / 100% 100% no-repeat;
+  mask: var(--fs-ticket-mask) 0 0 / 100% 100% no-repeat;
   font-family: var(--fs-font-ui);
   -webkit-font-smoothing: antialiased;
   text-rendering: geometricPrecision;

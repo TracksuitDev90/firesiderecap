@@ -19,7 +19,7 @@ The assets for building in the style of the Fireside Recap cards: fonts, colours
 | `tiles/` | The glass emoji tile in all 12 accents. Transparent PNG, 544 × 544. |
 | `tickets/` | A blank ticket in all 12 accents: glass, photo field, perforation and edge, with no text and no grain. Transparent PNG, 1000 × 1440. |
 | `cards/` | A finished card as exported (transparent PNG) and three cards on Discord's dark theme. |
-| `example/` | `fireside-ticket.css` and `ticket.html`: the whole ticket rebuilt in HTML and CSS. |
+| `example/` | `fireside-ticket.css` and `ticket.html`: the whole ticket rebuilt in HTML and CSS, with the two Twemoji it uses. |
 
 ## Using it on a website
 
@@ -44,9 +44,9 @@ Put an accent class on any element to theme everything inside it. It sets `--fs-
 <section class="fs-accent-mint">…</section>
 ```
 
-For a full ticket, copy `example/ticket.html` and `example/fireside-ticket.css`. The ticket is a stack of absolutely positioned layers, cut to shape with `ticket-mask.svg`. Every size is in card pixels multiplied by `--u` (1/1000 of the ticket's width), so it scales to any width. Change the accent class and the tile image to restyle it.
+For a full ticket, copy `example/ticket.html` and `example/fireside-ticket.css`. The ticket is a stack of absolutely positioned layers, cut to shape with `--fs-ticket-mask` from `tokens.css` (the same shape as `svg/ticket-mask.svg`, inlined so it also works when the page is opened straight from disk). Every size is in card pixels multiplied by `--u` (1/1000 of the ticket's width), so it scales to any width. Change the accent class and the tile image to restyle it.
 
-The example loads emoji from the Twemoji CDN, the same set Discord uses. Swap the URL for your own copy if you'd rather not depend on it.
+Emoji are Twemoji, the set Discord uses. The example bundles the two it shows in `example/emoji/`. For any other emoji, use the Twemoji SVG named after its code point, e.g. `https://cdn.jsdelivr.net/npm/@twemoji/svg@15.0.0/1f480.svg` for 💀.
 
 Sizes in `tokens.css` have no units, because they're card pixels: multiply by your own unit, e.g. `calc(var(--fs-name-size) * var(--u))`.
 
