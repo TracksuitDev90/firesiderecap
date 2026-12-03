@@ -1,26 +1,39 @@
 // Canvas renderer for a single recap card.
 //
-// Everything is drawn onto a <canvas> at a fixed 1080×1350 design size (times
-// an export scale), so the live preview *is* the exported PNG — no DOM
-// screenshotting quirks, identical output in every browser.
+// The canvas *is* the ticket: everything is drawn at a fixed design size (times
+// an export scale) and clipped to the ticket silhouette, so the notches,
+// scalloped edge and corners come out transparent. The live preview is the
+// exported PNG: no DOM screenshotting quirks, identical output in every browser.
 
 import { rgba, shift, mix, hexToRgb, onColor } from './color.js';
 import { DISPLAY_FONTS } from './state.js';
 import { isImageValue } from './assets.js';
 
-export const CARD_W = 1080;
-export const CARD_H = 1350;
+export const CARD_W = 1000;
+export const CARD_H = 1440;
 
-// Ticket geometry (design px).
-const T = { x: 48, y: 48, w: 984, h: 1254, r: 44 };
-const PAD = 64;
-const STUB_H = 214;
+// Ticket geometry (design px). The ticket fills the whole canvas.
+const T = { x: 0, y: 0, w: CARD_W, h: CARD_H, r: 44 };
+const PAD = 68;
+const STUB_H = 320;
 const NOTCH = 30;
 const X0 = T.x + PAD;
 const X1 = T.x + T.w - PAD;
 const CW = X1 - X0;
 const PERF_Y = T.y + T.h - STUB_H;
 const MIN_NAME_TOP = T.y + 200;
+
+// Vertical rhythm (design px, before the fit-to-card scale `s`).
+const SP = {
+  label: 20, // label cap → value
+  block: 58, // between content blocks
+  statRow: 48, // between rows of a stat grid
+  statCol: 40, // between stat columns
+  aboveStub: 72, // last block → perforation
+};
+const NAME_BASE = 132; // display name size at 100%
+const STUB_SLOTS = 3;
+const TILE = 112; // stub emoji tile
 
 const UI = "'Inter Tight', system-ui, sans-serif";
 const SERIF = "'Instrument Serif', Georgia, serif";
@@ -59,6 +72,13 @@ function setFont(ctx, { family, weight = 400, size, style = 'normal', tracking =
   const px = tracking * size;
   if (hasLetterSpacing) ctx.letterSpacing = `${px}px`;
   ctx.__track = hasLetterSpacing ? 0 : px;
+}
+
+/** Colour-emoji fallback font. Clears letter-spacing so a lone glyph stays centred. */
+function setEmojiFont(ctx, size) {
+  ctx.font = `${size}px ${EMOJI_FONT}`;
+  if (hasLetterSpacing) ctx.letterSpacing = '0px';
+  ctx.__track = 0;
 }
 
 function textWidth(ctx, text) {
@@ -220,19 +240,20 @@ function getNoise() {
   return c;
 }
 
+/** Film grain over the ticket. Call inside the ticket clip so nothing lands on the transparent surround. */
 function drawGrain(ctx, amount) {
   if (amount <= 0) return;
-  const { width, height } = ctx.canvas;
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // The pattern follows the current transform, so the grain is the same size
+  // relative to the card at every export scale (it used to shrink at 2×).
   ctx.fillStyle = ctx.createPattern(getNoise(), 'repeat');
   ctx.globalCompositeOperation = 'overlay';
   ctx.globalAlpha = clamp(amount, 0, 1) * 0.55;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(T.x, T.y, T.w, T.h);
   // Overlay barely touches near-black, so lift a few specks in the shadows too.
   ctx.globalCompositeOperation = 'screen';
   ctx.globalAlpha = clamp(amount, 0, 1) * 0.085;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(T.x, T.y, T.w, T.h);
   ctx.restore();
 }
 
@@ -410,7 +431,7 @@ function getHero(img, w, h, k, opts) {
 
 function labelMetrics(ctx, s) {
   const size = 16.5 * s;
-  return { size, cap: capRatio(ctx, UI, 600) * size, gap: 16 * s };
+  return { size, cap: capRatio(ctx, UI, 600) * size, gap: SP.label * s };
 }
 
 function drawLabel(ctx, text, x, top, st, s, align = 'left') {
@@ -447,15 +468,26 @@ function statRows(run) {
   return rows;
 }
 
+/** Fields that sit in the ticket stub: stats and emoji ticked "In stub", up to three, left to right. */
+export function stubFields(project) {
+  return project.fields.filter((f) => f.stub && isStatLike(f)).slice(0, STUB_SLOTS);
+}
+
+/** "October / Fridays" → big line + small line. A line break works too. */
+function splitStubValue(v) {
+  const [main, ...rest] = String(v ?? '').trim().split(/\s+\/\s+|\s*\n\s*/);
+  return { main: (main || '').trim(), sub: rest.join(' ').trim() };
+}
+
 /** Turn the field list into stacked, measured content blocks. */
-function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
+function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
   const st = project.style;
   const lm = labelMetrics(ctx, s);
   const blocks = [];
-  const visible = project.fields.filter((f) => f !== stubEmoji && hasValue(member, f));
+  const visible = project.fields.filter((f) => !stub.includes(f) && hasValue(member, f));
 
   // Every stat number on a card shares one size: the largest that fits in every cell.
-  const gapX = 32 * s, gapY = 34 * s;
+  const gapX = SP.statCol * s, gapY = SP.statRow * s;
   const nf = numFont(font);
   let statSize = Infinity;
   for (let j = 0; j < visible.length;) {
@@ -490,7 +522,7 @@ function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
         sz *= 0.92;
       }
       const cap = capRatio(ctx, SERIF, 400, 'italic') * sz;
-      const lh = sz * 1.04;
+      const lh = sz * 1.1;
       const h = lm.cap + lm.gap + cap + (lines.length - 1) * lh;
       blocks.push({
         h,
@@ -504,22 +536,24 @@ function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
       i++;
     } else if (f.type === 'list') {
       const items = parseList(member.values[f.id]);
-      const nameSize = 35 * s, countSize = 18 * s, gapX = 38 * s;
+      const nameSize = 35 * s, countSize = 18 * s, itemGap = 40 * s;
       setFont(ctx, { family: UI, weight: 600, size: nameSize, tracking: -0.015 });
       const rows = [[]];
       let x = 0;
       for (const it of items) {
         setFont(ctx, { family: UI, weight: 600, size: nameSize, tracking: -0.015 });
         const nw = textWidth(ctx, it.name);
+        // Measure the count as it's drawn ("5000" prints as "5,000").
+        const count = it.count ? formatValue(it.count) : '';
         setFont(ctx, { family: MONO, weight: 500, size: countSize });
-        const cw = it.count ? textWidth(ctx, it.count) + 7 * s : 0;
+        const cw = count ? textWidth(ctx, count) + 7 * s : 0;
         const w = nw + cw;
         if (x > 0 && x + w > CW) { rows.push([]); x = 0; }
-        rows[rows.length - 1].push({ ...it, x, nw });
-        x += w + gapX;
+        rows[rows.length - 1].push({ name: it.name, count, x, nw });
+        x += w + itemGap;
       }
       const cap = capRatio(ctx, UI, 600) * nameSize;
-      const lh = nameSize * 1.35;
+      const lh = nameSize * 1.4;
       const h = lm.cap + lm.gap + cap + (rows.length - 1) * lh;
       blocks.push({
         h,
@@ -534,7 +568,7 @@ function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
               if (it.count) {
                 setFont(ctx, { family: MONO, weight: 500, size: countSize });
                 ctx.fillStyle = member.accent;
-                drawText(ctx, formatValue(it.count), X0 + it.x + it.nw + 7 * s, base - cap + countSize * 0.72);
+                drawText(ctx, it.count, X0 + it.x + it.nw + 7 * s, base - cap + countSize * 0.72);
               }
             }
           });
@@ -568,7 +602,7 @@ function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
                 const e = r.cap * 1.3;
                 if (img) ctx.drawImage(img, x, vt + r.cap - e * 0.9, e, e);
                 else if (!isImageValue(v)) {
-                  ctx.font = `${e}px ${EMOJI_FONT}`;
+                  setEmojiFont(ctx, e);
                   ctx.fillText(v, x, vt + r.cap);
                 }
                 return;
@@ -586,20 +620,41 @@ function buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages) {
   return blocks;
 }
 
+/** Measure the stub: equal columns on the body's 3-up grid, one value size shared by every column. */
+function layoutStub(ctx, project, member, font) {
+  const fields = stubFields(project);
+  const gap = SP.statCol;
+  const cols = Math.max(fields.length, 1);
+  const colW = (CW - gap * (cols - 1)) / cols;
+  const nf = numFont(font);
+  const base = 40, subBase = 32;
+  let size = base, subSize = subBase;
+  for (const f of fields) {
+    if (f.type === 'emoji') continue;
+    const { main, sub } = splitStubValue(member.values?.[f.id]);
+    setFont(ctx, { ...nf, size: base });
+    if (main) size = Math.min(size, base * (colW / Math.max(textWidth(ctx, formatValue(main)), 1)));
+    setFont(ctx, { family: SERIF, style: 'italic', size: subBase, tracking: -0.005 });
+    if (sub) subSize = Math.min(subSize, subBase * (colW / Math.max(textWidth(ctx, sub), 1)));
+  }
+  const cap = capRatio(ctx, nf.family, nf.weight) * size;
+  return { fields, colW, gap, nf, size, cap, subSize, subGap: subSize * 1.35 };
+}
+
 export function layoutCard(ctx, project, member, emojiImages = null) {
   const font = DISPLAY_FONTS[project.style.displayFont] || DISPLAY_FONTS.unbounded;
-  const stubEmoji = project.fields.find((f) => f.type === 'emoji' && hasValue(member, f)) || null;
+  const stub = layoutStub(ctx, project, member, font);
   const name = String(member.name || '').trim() || ' ';
   let s = 1;
   let result;
   for (let attempt = 0; attempt < 10; attempt++) {
-    const blocks = buildBlocks(ctx, project, member, s, font, stubEmoji, emojiImages);
-    const gap = 42 * s;
+    const blocks = buildBlocks(ctx, project, member, s, font, stub.fields, emojiImages);
+    const gap = SP.block * s;
     const contentH = blocks.reduce((a, b) => a + b.h, 0) + gap * Math.max(0, blocks.length - 1);
-    const contentBottom = PERF_Y - 56;
+    const contentBottom = PERF_Y - SP.aboveStub * s;
     const contentTop = contentBottom - contentH;
 
-    const base = 156 * clamp(Number(project.style.nameScale) || 1, 0.3, 2) * clamp(s, 0.78, 1);
+    const base = NAME_BASE * clamp(Number(project.style.nameScale) || 1, 0.3, 2) * clamp(s, 0.78, 1);
     let nameSize = base;
     let nameLines = [name];
     setFont(ctx, { family: font.family, weight: font.weight, size: base, tracking: font.tracking });
@@ -624,11 +679,12 @@ export function layoutCard(ctx, project, member, emojiImages = null) {
     }
     const nameCap = capRatio(ctx, font.family, font.weight) * nameSize;
     const nameLH = nameSize * 0.98;
-    const nameGap = blocks.length ? 0.16 * nameSize + 26 * s : 0;
+    // Generous air under the name so it reads as the headline, not the first stat.
+    const nameGap = blocks.length ? 0.36 * nameSize + 50 * s : 0;
     const nameBaseline = contentTop - nameGap;
     const nameTop = nameBaseline - nameCap - (nameLines.length - 1) * nameLH;
 
-    result = { font, blocks, gap, contentTop, nameSize, nameCap, nameLines, nameLH, nameBaseline, stubEmoji, s };
+    result = { font, blocks, gap, contentTop, nameSize, nameCap, nameLines, nameLH, nameBaseline, stub, s };
     if (nameTop >= MIN_NAME_TOP || s < 0.6) break;
     s *= 0.94;
   }
@@ -639,17 +695,26 @@ export function layoutCard(ctx, project, member, emojiImages = null) {
 
 // ------------------------------------------------------------- drawing --
 
-function drawBackground(ctx, st, accent, R) {
+/**
+ * What the glass sits on: the base colour plus soft accent glows. It's painted
+ * inside the ticket only (the export has a transparent surround), so the
+ * see-through glass keeps its tint on any Discord theme.
+ */
+function drawBackdrop(ctx, st, accent, R) {
   ctx.fillStyle = st.bg;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.fillRect(T.x, T.y, T.w, T.h);
   const g = clamp(st.glow, 0, 1);
   if (g <= 0) return;
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
+  // Placed on a virtual stage 48px larger than the ticket, as the glows were
+  // when the card had a visible background around it.
+  const M = 48, SW = T.w + 2 * M, SH = T.h + 2 * M;
+  const at = (fx, fy) => ({ x: T.x - M + SW * fx, y: T.y - M + SH * fy });
   const blobs = [
-    { x: CARD_W * (0.72 + R() * 0.3), y: CARD_H * (0.02 + R() * 0.18), r: 640, c: accent, a: 0.6 },
-    { x: CARD_W * (-0.08 + R() * 0.22), y: CARD_H * (0.5 + R() * 0.25), r: 720, c: shift(accent, 150 + R() * 40, { s: -0.1 }), a: 0.32 },
-    { x: CARD_W * (0.45 + R() * 0.4), y: CARD_H * (0.92 + R() * 0.1), r: 600, c: shift(accent, -(45 + R() * 25)), a: 0.55 },
+    { ...at(0.72 + R() * 0.3, 0.02 + R() * 0.18), r: 640, c: accent, a: 0.6 },
+    { ...at(-0.08 + R() * 0.22, 0.5 + R() * 0.25), r: 720, c: shift(accent, 150 + R() * 40, { s: -0.1 }), a: 0.32 },
+    { ...at(0.45 + R() * 0.4, 0.92 + R() * 0.1), r: 600, c: shift(accent, -(45 + R() * 25)), a: 0.55 },
   ];
   for (const b of blobs) {
     const rg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
@@ -657,31 +722,14 @@ function drawBackground(ctx, st, accent, R) {
     rg.addColorStop(0.45, rgba(b.c, b.a * g * 0.38));
     rg.addColorStop(1, rgba(b.c, 0));
     ctx.fillStyle = rg;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(T.x, T.y, T.w, T.h);
   }
   ctx.restore();
 }
 
-function drawTicketBody(ctx, st, k) {
-  // Drop shadow, drawn only outside the ticket so the glass stays clear.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, CARD_W, CARD_H);
-  ticketPath(ctx, false);
-  ctx.clip('evenodd');
-  ticketPath(ctx);
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = 70 * k;
-  ctx.shadowOffsetY = 26 * k;
-  ctx.fillStyle = '#000';
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  ticketPath(ctx);
+function drawGlass(ctx, st) {
   ctx.fillStyle = rgba(st.ticket, 1 - clamp(st.glass, 0, 1) * 0.5);
-  ctx.fill();
-  ctx.restore();
+  ctx.fillRect(T.x, T.y, T.w, T.h);
 }
 
 function drawHeader(ctx, project, font) {
@@ -803,7 +851,7 @@ function drawTile(ctx, x, y, size, accent, R, emojiImg, emojiText, fallback, k) 
   if (emojiImg) {
     ctx.drawImage(emojiImg, ex, ey, e, e);
   } else if (emojiText) {
-    ctx.font = `${e * 0.9}px ${EMOJI_FONT}`;
+    setEmojiFont(ctx, e * 0.9);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(emojiText, x + size / 2, y + size / 2 + e * 0.04);
@@ -820,8 +868,9 @@ function drawTile(ctx, x, y, size, accent, R, emojiImg, emojiText, fallback, k) 
   ctx.textBaseline = 'alphabetic';
 }
 
-function drawStub(ctx, project, member, index, L, assets, R, k) {
+function drawStub(ctx, project, member, L, assets, R, k) {
   const { event: ev, style: st } = project;
+  const { stub } = L;
   const bottom = T.y + T.h;
 
   // Perforation.
@@ -836,58 +885,71 @@ function drawStub(ctx, project, member, index, L, assets, R, k) {
   ctx.stroke();
   ctx.restore();
 
-  const size = 134;
-  const tx = X0;
-  const ty = Math.round((PERF_Y + bottom) / 2 - size / 2 - 3);
-  const raw = L.stubEmoji ? String(member.values[L.stubEmoji.id]).trim() : '';
-  const emojiVal = isImageValue(raw) ? '' : raw;
-  const yearTag = ev.year ? `’${String(ev.year).slice(-2)}` : '♥';
-  drawTile(ctx, tx, ty, size, member.accent, R, assets.stubEmoji, assets.stubEmoji ? '' : emojiVal, yearTag, k);
+  // Slots: label on top, value below, on the same column grid as the body.
+  const labelTop = PERF_Y + 54;
+  stub.fields.forEach((f, c) => {
+    const x = X0 + c * (stub.colW + stub.gap);
+    const valueTop = drawLabel(ctx, f.label, x, labelTop, st, 1);
+    const raw = String(member.values?.[f.id] ?? '').trim();
 
-  // Label + fine print, vertically centred on the tile.
-  const textX = tx + size + 40;
-  const maxW = X1 - 40 - textX;
-  const lm = labelMetrics(ctx, 1);
-  const fp = String(ev.finePrint || '').replace(/\{name\}/gi, String(member.name || '').trim());
-  setFont(ctx, { family: UI, weight: 400, size: 19, tracking: 0 });
-  let lines = wrapLines(ctx, fp, maxW);
-  if (lines.length > 4) {
-    lines = lines.slice(0, 4);
-    lines[3] = lines[3].replace(/\s*\S*$/, '…');
+    if (f.type === 'emoji') {
+      const img = assets.emoji?.get(f.id) || null;
+      const text = img || isImageValue(raw) ? '' : raw;
+      const yearTag = ev.year ? `’${String(ev.year).slice(-2)}` : '♥';
+      drawTile(ctx, x, valueTop, TILE, member.accent, R, img, text, yearTag, k);
+      return;
+    }
+
+    const { main, sub } = splitStubValue(raw);
+    const base = valueTop + stub.cap;
+    if (!main) {
+      // Empty slot: hold the space with a quiet hairline dash, boarding-pass style.
+      ctx.fillStyle = rgba(st.ink, 0.28);
+      ctx.fillRect(x, base - stub.cap * 0.5 - 1.5, 44, 3);
+      return;
+    }
+    setFont(ctx, { ...stub.nf, size: stub.size });
+    ctx.fillStyle = member.accent;
+    drawText(ctx, formatValue(main), x - stub.size * 0.03, base);
+    if (sub) {
+      setFont(ctx, { family: SERIF, style: 'italic', size: stub.subSize, tracking: -0.005 });
+      ctx.fillStyle = rgba(st.ink, 0.86);
+      drawText(ctx, sub, x, base + stub.subGap);
+    }
+  });
+
+  // Fine print along the foot of the stub, bottom-aligned above the scallops.
+  const fp = String(ev.finePrint || '').replace(/\{name\}/gi, String(member.name || '').trim()).trim();
+  if (!fp) return;
+  const size = 17, lh = 25;
+  setFont(ctx, { family: UI, weight: 400, size, tracking: 0.005 });
+  let lines = wrapLines(ctx, fp, Math.min(CW, 660));
+  if (lines.length > 2) lines = wrapLines(ctx, fp, CW);
+  if (lines.length > 2) {
+    lines = lines.slice(0, 2);
+    while (lines[1].includes(' ') && textWidth(ctx, `${lines[1]}…`) > CW) lines[1] = lines[1].replace(/\s+\S*$/, '');
+    lines[1] = `${lines[1].replace(/[\s,.;:–—-]+$/, '')}…`;
   }
-  const lh = 28;
-  const fpCap = capRatio(ctx, UI, 400) * 19;
-  const label = L.stubEmoji ? L.stubEmoji.label : '';
-  const blockH = (label ? lm.cap + lm.gap + 4 : 0) + fpCap + (lines.length - 1) * lh;
-  let y = ty + size / 2 - blockH / 2;
-  if (label) y = drawLabel(ctx, label, textX, y, st, 1) + 4;
-  setFont(ctx, { family: UI, weight: 400, size: 19, tracking: 0 });
-  ctx.fillStyle = rgba(st.ink, 0.62);
-  lines.forEach((ln, n) => drawText(ctx, ln, textX, y + fpCap + n * lh));
-
-  // Serial number, running up the right edge of the stub.
-  const code = hash(`${member.id}${member.name}`).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
-  const serial = `${ev.serialPrefix || ''}${String(ev.year || '').slice(-2)}-${String(index + 1).padStart(3, '0')}-${code}`;
-  ctx.save();
-  ctx.translate(T.x + T.w - 40, (PERF_Y + bottom) / 2);
-  ctx.rotate(-Math.PI / 2);
-  setFont(ctx, { family: MONO, weight: 500, size: 13, tracking: 0.16 });
-  ctx.fillStyle = rgba(st.ink, 0.38);
-  ctx.textAlign = 'center';
-  drawText(ctx, serial, 0, 5);
-  ctx.restore();
-  ctx.textAlign = 'left';
+  ctx.fillStyle = rgba(st.ink, 0.5);
+  const last = bottom - 46;
+  lines.forEach((ln, n) => drawText(ctx, ln, X0, last - (lines.length - 1 - n) * lh));
 }
 
 /**
- * Draw one member's card. `assets` = { avatar, stubEmoji, emoji: Map<fieldId, img> }.
+ * Draw one member's card. `assets` = { avatar, emoji: Map<fieldId, img> }.
+ * The canvas is the ticket itself; everything outside its silhouette (corners,
+ * side notches, scalloped foot) is left transparent.
  * Returns geometry the editor uses for drag-to-reposition.
  */
-export function drawCard(canvas, { project, member, index = 0, assets = {}, scale = 1 }) {
+export function drawCard(canvas, { project, member, assets = {}, scale = 1 }) {
   const k = scale;
-  if (canvas.width !== CARD_W * k) canvas.width = CARD_W * k;
-  if (canvas.height !== CARD_H * k) canvas.height = CARD_H * k;
+  const W = Math.round(CARD_W * k), H = Math.round(CARD_H * k);
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
   const ctx = canvas.getContext('2d');
+  // The surround is transparent now, so wipe the previous frame explicitly.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -900,12 +962,13 @@ export function drawCard(canvas, { project, member, index = 0, assets = {}, scal
 
   const L = layoutCard(ctx, project, member, assets.emoji);
 
-  drawBackground(ctx, st, accent, R);
-  drawTicketBody(ctx, st, k);
-
   ctx.save();
   ticketPath(ctx);
   ctx.clip();
+
+  // Glass over its backdrop.
+  drawBackdrop(ctx, st, accent, R);
+  drawGlass(ctx, st);
 
   // Hero image (or generative field), faded into the glass.
   const heroOpts = {
@@ -929,14 +992,10 @@ export function drawCard(canvas, { project, member, index = 0, assets = {}, scal
   sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
   ctx.fillStyle = sheen;
   ctx.fillRect(T.x, T.y, T.w, T.h);
-  ctx.restore();
 
-  // Texture pass (image + background get the full grain).
+  // Texture pass (image + glass get the full grain).
   drawGrain(ctx, st.grain);
 
-  ctx.save();
-  ticketPath(ctx);
-  ctx.clip();
   drawHeader(ctx, project, L.font);
   drawName(ctx, member, L, st, k);
   let y = L.contentTop;
@@ -944,23 +1003,21 @@ export function drawCard(canvas, { project, member, index = 0, assets = {}, scal
     b.draw(y);
     y += b.h + L.gap;
   }
-  drawStub(ctx, project, member, index, L, assets, seeded(seed ^ 0x9e3779b9), k);
-  ctx.restore();
+  drawStub(ctx, project, member, L, assets, seeded(seed ^ 0x9e3779b9), k);
 
-  // Glass edge.
-  ctx.save();
+  // Glass edge, stroked inside the clip so the cut edge stays clean.
   ticketPath(ctx);
   const edge = ctx.createLinearGradient(0, T.y, 0, T.y + T.h);
   edge.addColorStop(0, 'rgba(255,255,255,0.22)');
   edge.addColorStop(0.5, 'rgba(255,255,255,0.06)');
   edge.addColorStop(1, 'rgba(255,255,255,0.12)');
   ctx.strokeStyle = edge;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 3;
   ctx.stroke();
-  ctx.restore();
 
   // A lighter grain over the type keeps it cohesive without hurting legibility.
   drawGrain(ctx, st.grain * 0.3);
+  ctx.restore();
 
   const geo = assets.avatar
     ? coverGeometry(assets.avatar, T.w, L.heroH, heroOpts.zoom, heroOpts.px, heroOpts.py)

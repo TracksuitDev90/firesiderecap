@@ -1,7 +1,7 @@
-import { drawCard, CARD_W, CARD_H } from './render.js';
+import { drawCard, stubFields, CARD_W, CARD_H } from './render.js';
 import {
   FIELD_TYPES, ACCENTS, DISPLAY_FONTS, IMAGE_STYLES,
-  defaultProject, normalizeProject, blankMember, nextAccent, uid, slug,
+  defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, PROJECT_VERSION,
 } from './state.js';
 import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from './assets.js';
 import { extractAccent, onColor } from './color.js';
@@ -51,11 +51,7 @@ async function prepareAssets(project, member) {
   const avatar = member.avatar ? await loadImage(member.avatar) : null;
   const emojiFields = project.fields.filter((f) => f.type === 'emoji' && String(member.values[f.id] ?? '').trim());
   const imgs = await Promise.all(emojiFields.map((f) => loadEmoji(member.values[f.id])));
-  return {
-    avatar,
-    stubEmoji: emojiFields.length ? imgs[0] : null,
-    emoji: new Map(emojiFields.map((f, i) => [f.id, imgs[i]])),
-  };
+  return { avatar, emoji: new Map(emojiFields.map((f, i) => [f.id, imgs[i]])) };
 }
 
 let rafPending = false;
@@ -68,22 +64,23 @@ function scheduleRender() {
     const member = active();
     const [assets] = await Promise.all([prepareAssets(P(), member), ensureFonts(cardText(member))]);
     if (token !== state.renderToken) return;
-    state.geometry = drawCard($('#card'), { project: P(), member, index: activeIndex(), assets, scale: 1 });
+    state.geometry = drawCard($('#card'), { project: P(), member, assets, scale: 1 });
     $('#card').classList.toggle('can-drag', !!state.geometry.hero.geo);
   });
 }
 
-async function renderToBlob(member, index, scale) {
+/** Cards export as PNG so the ticket's cut-outs stay transparent when posted to Discord. */
+async function renderToBlob(member, scale) {
   const [assets] = await Promise.all([prepareAssets(P(), member), ensureFonts(cardText(member))]);
   const c = document.createElement('canvas');
-  drawCard(c, { project: P(), member, index, assets, scale });
-  const jpeg = P().style.exportFormat === 'jpeg';
-  return new Promise((resolve) => c.toBlob(resolve, jpeg ? 'image/jpeg' : 'image/png', 0.93));
+  drawCard(c, { project: P(), member, assets, scale });
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('the browser could not encode the image');
+  return blob;
 }
 
 const fileName = (member, index) =>
-  `${slug(P().event.title)}-recap-${slug(P().event.year)}-${String(index + 1).padStart(2, '0')}-${slug(member.name)}` +
-  (P().style.exportFormat === 'jpeg' ? '.jpg' : '.png');
+  `${slug(P().event.title)}-recap-${slug(P().event.year)}-${String(index + 1).padStart(2, '0')}-${slug(member.name)}.png`;
 
 function download(blob, name) {
   const a = document.createElement('a');
@@ -152,7 +149,7 @@ function renderMembers() {
     ? items
         .map(({ m, i }) => {
           const n = filledCount(m);
-          const initial = esc(Array.from(String(m.name || '?').trim())[0] || '?').toUpperCase();
+          const initial = esc((Array.from(String(m.name || '?').trim())[0] || '?').toUpperCase());
           return `<li class="member-item" role="option" data-action="select-member" data-id="${m.id}"
               aria-selected="${m.id === P().activeId}" style="--m-accent:${esc(m.accent)};--m-on:${onColor(m.accent)}">
             ${m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" alt="">` : `<span class="avatar">${initial}</span>`}
@@ -189,7 +186,7 @@ function colorField(label, key, value) {
 
 function valueInput(f, m) {
   const v = m.values[f.id] ?? '';
-  const ph = esc(FIELD_TYPES[f.type].placeholder);
+  const ph = esc(f.hint || FIELD_TYPES[f.type].placeholder);
   if (f.type === 'quote') return `<textarea class="value-input serif" data-v="${f.id}" rows="2" placeholder="${ph}">${esc(v)}</textarea>`;
   if (f.type === 'list') return `<textarea class="value-input" data-v="${f.id}" rows="2" placeholder="${ph}">${esc(v)}</textarea>`;
   if (f.type === 'emoji') {
@@ -203,10 +200,15 @@ function valueInput(f, m) {
   return `<input type="text" class="value-input big" data-v="${f.id}" value="${esc(v)}" placeholder="${ph}" aria-label="${esc(f.label)}">`;
 }
 
+const valueField = (f, m) =>
+  `<label class="field"><span>${esc(f.label)}<em>${FIELD_TYPES[f.type].label}</em></span>${valueInput(f, m)}</label>`;
+
 function memberTab() {
   const m = active();
   const idx = activeIndex();
   const count = P().members.length;
+  const stub = stubFields(P());
+  const body = P().fields.filter((f) => !stub.includes(f));
   return `
   <section class="section">
     <label class="field"><span>Display name</span>
@@ -246,8 +248,14 @@ function memberTab() {
 
   <section class="section">
     <h3 class="section-title">Stats <small>blank = hidden on this card</small></h3>
-    ${P().fields.map((f) => `<label class="field"><span>${esc(f.label)}<em>${FIELD_TYPES[f.type].label}</em></span>${valueInput(f, m)}</label>`).join('')}
-    ${P().fields.length ? '' : '<p class="note">No fields yet. Add some in the Fields tab.</p>'}
+    ${body.map((f) => valueField(f, m)).join('')}
+    ${body.length ? '' : '<p class="note">No fields yet. Add some in the Fields tab.</p>'}
+  </section>
+
+  <section class="section">
+    <h3 class="section-title">Ticket stub <small>blank = a quiet dash</small></h3>
+    ${stub.map((f) => valueField(f, m)).join('')}
+    ${stub.length ? '' : '<p class="note">Nothing in the stub. Tick “In stub” on a stat or emoji in the Fields tab.</p>'}
   </section>
 
   <section class="section">
@@ -266,7 +274,7 @@ function fieldsTab() {
   return `
   <section class="section">
     <h3 class="section-title">Fields <small>shared by every card</small></h3>
-    <p class="note">Cards show fields top to bottom in this order. Consecutive stats line up in a row; the first emoji goes on the glass tile in the stub.</p>
+    <p class="note">Cards show fields top to bottom in this order, and consecutive stats line up in a row. Tick “In stub” to move a stat or emoji into the ticket stub: up to three, left to right.</p>
     <ul class="schema">
       ${fields.map((f, i) => `
       <li class="schema-item">
@@ -282,7 +290,8 @@ function fieldsTab() {
           <select data-f="${f.id}" data-prop="type" aria-label="Field type">
             ${Object.entries(FIELD_TYPES).map(([k, t]) => `<option value="${k}" ${k === f.type ? 'selected' : ''}>${t.label}</option>`).join('')}
           </select>
-          ${f.type === 'stat' ? `<label class="check"><input type="checkbox" data-f="${f.id}" data-prop="wide" ${f.wide ? 'checked' : ''}> Own row</label>` : ''}
+          ${f.type === 'stat' || f.type === 'emoji' ? `<label class="check"><input type="checkbox" data-f="${f.id}" data-prop="stub" ${f.stub ? 'checked' : ''}> In stub</label>` : ''}
+          ${f.type === 'stat' && !f.stub ? `<label class="check"><input type="checkbox" data-f="${f.id}" data-prop="wide" ${f.wide ? 'checked' : ''}> Own row</label>` : ''}
         </div>
       </li>`).join('')}
     </ul>
@@ -309,7 +318,6 @@ function styleTab() {
       <label class="field"><span>Top-right tag</span><input type="text" data-e="admit" value="${esc(ev.admit)}" placeholder="Optional"></label>
     </div>
     <label class="field"><span>Fine print<em>use {name}</em></span><textarea data-e="finePrint" rows="3">${esc(ev.finePrint)}</textarea></label>
-    <label class="field"><span>Serial prefix</span><input type="text" data-e="serialPrefix" value="${esc(ev.serialPrefix)}"></label>
   </section>
 
   <section class="section">
@@ -330,14 +338,14 @@ function styleTab() {
   <section class="section">
     <h3 class="section-title">Texture &amp; glass</h3>
     ${rangeField('Film grain', 'grain', st.grain, 0, 1, 0.01, pct)}
-    ${rangeField('Background glow', 'glow', st.glow, 0, 1, 0.01, pct)}
+    ${rangeField('Glow behind glass', 'glow', st.glow, 0, 1, 0.01, pct)}
     ${rangeField('Glass see-through', 'glass', st.glass, 0, 1, 0.01, pct)}
   </section>
 
   <section class="section">
     <h3 class="section-title">Colours</h3>
     <div class="grid-2">
-      ${colorField('Background', 'bg', st.bg)}
+      ${colorField('Behind glass', 'bg', st.bg)}
       ${colorField('Ticket', 'ticket', st.ticket)}
       ${colorField('Text', 'ink', st.ink)}
       ${colorField('Labels', 'muted', st.muted)}
@@ -346,19 +354,12 @@ function styleTab() {
 
   <section class="section">
     <h3 class="section-title">Export</h3>
-    <div class="grid-2">
-      <label class="field"><span>Size</span>
-        <select data-s="exportScale">
-          <option value="1" ${Number(st.exportScale) === 1 ? 'selected' : ''}>1080 × 1350</option>
-          <option value="2" ${Number(st.exportScale) === 2 ? 'selected' : ''}>2160 × 2700</option>
-        </select></label>
-      <label class="field"><span>Format</span>
-        <select data-s="exportFormat">
-          <option value="png" ${st.exportFormat !== 'jpeg' ? 'selected' : ''}>PNG (lossless)</option>
-          <option value="jpeg" ${st.exportFormat === 'jpeg' ? 'selected' : ''}>JPEG (smaller)</option>
-        </select></label>
-    </div>
-    <p class="note" style="margin:0">Grain makes PNGs heavy: about 3&nbsp;MB at 1080, 12&nbsp;MB at 2160. Discord's free upload limit is 10&nbsp;MB, so use JPEG for the big size.</p>
+    <label class="field"><span>Size<em>transparent PNG</em></span>
+      <select data-s="exportScale">
+        <option value="1" ${Number(st.exportScale) !== 2 ? 'selected' : ''}>${CARD_W} × ${CARD_H} (Discord)</option>
+        <option value="2" ${Number(st.exportScale) === 2 ? 'selected' : ''}>${CARD_W * 2} × ${CARD_H * 2} (print)</option>
+      </select></label>
+    <p class="note" style="margin:0">Cards export as just the ticket on a transparent background, so the cut-out corners and notches show the Discord chat behind them. The standard size is about 3&nbsp;MB. The large size is around 10&nbsp;MB with grain, right at Discord's free upload limit, so keep it for Nitro or print.</p>
   </section>
 
   <section class="section">
@@ -433,7 +434,9 @@ $('#inspector').addEventListener('input', (e) => {
     const f = P().fields.find((x) => x.id === d.f);
     if (!f) return;
     f[d.prop] = readInput(t);
-    changed({ members: d.prop === 'type', inspector: d.prop === 'type' });
+    if (d.prop === 'type') delete f.hint; // the example value belonged to the old type
+    const structural = d.prop === 'type' || d.prop === 'stub';
+    changed({ members: structural, inspector: structural });
   }
 });
 
@@ -485,7 +488,7 @@ async function exportAll() {
   try {
     for (let i = 0; i < members.length; i++) {
       toast(`Rendering ${members[i].name || 'card'} (${i + 1}/${members.length})…`, { sticky: true, progress: i / members.length });
-      const blob = await renderToBlob(members[i], i, scale);
+      const blob = await renderToBlob(members[i], scale);
       files.push({ name: fileName(members[i], i), data: new Uint8Array(await blob.arrayBuffer()) });
     }
     download(makeZip(files), `${slug(P().event.title)}-recap-${slug(P().event.year)}.zip`);
@@ -664,7 +667,7 @@ const actions = {
     const file = await pickFile('#file-emoji');
     if (!file) return;
     try {
-      active().values[el.dataset.id] = await fileToDataUrl(file, 256);
+      active().values[el.dataset.id] = await fileToDataUrl(file, 256, true);
       changed({ members: true, inspector: true });
     } catch (err) {
       toast(err.message, { error: true });
@@ -679,6 +682,7 @@ const actions = {
   },
   'delete-field': (el) => {
     const f = P().fields.find((x) => x.id === el.dataset.id);
+    if (!f) return;
     const used = P().members.filter((m) => String(m.values[f.id] ?? '').trim()).length;
     if (used && !confirm(`Delete “${f.label}”? ${used} card${used === 1 ? ' has' : 's have'} a value for it.`)) return;
     P().fields = P().fields.filter((x) => x !== f);
@@ -694,8 +698,13 @@ const actions = {
   },
   download: async () => {
     const m = active();
-    const blob = await renderToBlob(m, activeIndex(), Number(P().style.exportScale) || 1);
-    download(blob, fileName(m, activeIndex()));
+    try {
+      const blob = await renderToBlob(m, Number(P().style.exportScale) || 1);
+      download(blob, fileName(m, activeIndex()));
+    } catch (err) {
+      console.error(err);
+      toast(`Download failed: ${err.message}`, { error: true });
+    }
   },
   'export-all': exportAll,
   'import-csv': async () => handleFile(await pickFile('#file-csv')),
@@ -822,6 +831,8 @@ async function boot() {
   applyAccent();
   scheduleRender();
   $('#save-state').textContent = saved ? 'Saved' : '';
+  // Store an upgraded project right away, so migration runs once (with stable field ids).
+  if (saved && saved.version !== PROJECT_VERSION) persist();
 }
 
 boot();

@@ -2,13 +2,18 @@
 
 A live template for Fireside's end-of-year Discord recap cards, like Spotify Wrapped for the server.
 Fill in each member's stats, pick their accent colour, drop in their photo, and download a
-1080 × 1350 card. You can also export the whole server as a `.zip` in one go.
+1000 × 1440 card. You can also export the whole server as a `.zip` in one go.
 
 ![Three example cards](docs/preview.jpg)
 
 The design is a glass admission ticket. It has one accent colour per member, the member's photo faded
-and grain-textured into the top, a heavy display name with a subtle chromatic aura, big stat
-numbers, and a hypercolor glass tile in the stub for their top emoji.
+and grain-textured into the top, a heavy display name with a subtle chromatic aura, and big stat
+numbers. Below the perforation, the stub has three slots: a hypercolor glass tile for their top
+emoji, their most active month and day, and a third slot that's being held for a stat still to be
+decided.
+
+Cards export as **just the ticket on a transparent PNG**, so the rounded corners, side notches and
+scalloped foot show whatever is behind them in Discord (dark or light theme).
 
 ## Running it
 
@@ -36,7 +41,7 @@ Everything you enter autosaves in your browser. Nothing is uploaded anywhere.
    re-import after fixing a number.
 4. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
    the card to reposition it, and scroll to zoom. **Match photo** picks an accent from their avatar.
-5. **Export all:** a `.zip` with every card, named `fireside-recap-2026-07-anette.png`.
+5. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
 6. **Save:** download a project file (includes photos) as a backup. Next year, open it and use
    *Style → Start a new year* to clear the stats but keep names, photos, fields and styling.
 
@@ -50,10 +55,25 @@ everyone needs every stat.
 | **Stat** | Big number in the accent colour. Consecutive stats sit side by side (up to 3 per row). Tick **Own row** to give one a row to itself. Every number on a card is the same size. | `20408` shows as `20,408`. Short text like `#30` or `211 days` works too. |
 | **Quote** | Italic serif line, with smart quotes added automatically. | `aurora's mom, monster fueled top ramen champion` |
 | **Ranked list** | Names with small accent-coloured counts. | `Cody (143), Devon (77), Safoof (47)`, comma or line separated |
-| **Emoji** | The first emoji field goes on the glass tile in the ticket stub. | Paste an emoji (rendered with Twemoji, same as Discord) or **Upload** a custom server emoji. |
+| **Emoji** | A glass tile in the stub, or inline with the stats in the body. | Paste an emoji (rendered with Twemoji, same as Discord) or **Upload** a custom server emoji. |
 
 The card lays itself out from top to bottom in field order, and scales everything down when a card
 has lots of stats. Long names wrap onto two lines.
+
+### The ticket stub
+
+Tick **In stub** on a stat or emoji field (Fields tab) to move it below the perforation. The stub
+holds up to three, left to right. Any extra ones go back in the body. A new project starts with:
+
+| Slot | Field | Example value |
+| --- | --- | --- |
+| 1 | Top emoji | `😭` |
+| 2 | Most active | `October / Fridays` shows *October* big and *Fridays* small underneath |
+| 3 | To be decided | A placeholder. Rename it in the Fields tab once you've picked the stat |
+
+A blank stub slot shows a quiet dash, so the three columns stay put on every card. Projects saved
+before the stub had slots are upgraded automatically: their first emoji keeps the tile, and the
+other two slots are added after it.
 
 ## CSV format
 
@@ -62,9 +82,9 @@ The first row is headers. `name` is required. `accent` (a hex colour like `#ff4d
 insensitive). A column with no matching field creates a new Stat field.
 
 ```csv
-name,accent,avatar_url,This year your vibes were,Messages sent,Voice hours,Level rank,Most mentioned,Top emoji
-Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,107,#30,"Cody (143), Devon (77)",😭
-Cody,,,certified night owl,15230,88,#12,"Anette (143)",🔥
+name,accent,avatar_url,This year your vibes were,Messages sent,Voice hours,Level rank,Most mentioned,Top emoji,Most active
+Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,107,#30,"Cody (143), Devon (77)",😭,October / Fridays
+Cody,,,certified night owl,15230,88,#12,"Anette (143)",🔥,December / Saturdays
 ```
 
 For photos, uploading or dragging files in is the most reliable. Loading from a URL only works when
@@ -73,12 +93,16 @@ the image host allows it.
 ## Style options
 
 Style tab: the event title, year, an optional top-right tag, and the fine print (`{name}` is
-replaced by the member's name). There's also a display font, name size (applies to every card), photo treatment (duotone, black & white, halftone, natural),
-film grain, chromatic aura, background glow, glass see-through, base colours, and export size or
-format.
+replaced by the member's name). There's also a display font, name size (applies to every card),
+photo treatment (duotone, black & white, halftone, natural), film grain, chromatic aura, glow behind
+glass, glass see-through, base colours, and export size.
 
-Grain makes PNGs heavy: about 3 MB at 1080 px and about 12 MB at 2160 px. Pick JPEG for the large
-size if you're posting to Discord without Nitro (10 MB limit).
+"Behind glass" and "Glow behind glass" are what the see-through glass sits on. They're painted
+inside the ticket only, so the export stays transparent around it.
+
+Exports are always PNG, because JPEG can't keep the transparent edges. Grain makes PNGs heavy: about
+3 MB at 1000 × 1440, and around 10 MB at 2000 × 2880. That's right at Discord's free upload limit,
+so keep the large size for Nitro or print.
 
 ## Project layout
 
@@ -95,8 +119,8 @@ src/csv.js, src/zip.js, src/storage.js
 assets/fonts/       woff2 files (Latin + Latin Extended)
 ```
 
-The card is drawn on a `<canvas>` at its exact export size, so the preview is exactly what you
-download, in every browser.
+The card is drawn on a `<canvas>` at its exact export size and clipped to the ticket's silhouette,
+so the preview is exactly what you download, in every browser.
 
 ## Credits
 

@@ -21,13 +21,17 @@ export function loadImage(src) {
   return imageCache.get(src);
 }
 
-/** Read an uploaded File into a downscaled data URL (keeps the saved project small). */
-export async function fileToDataUrl(file, maxSize = 1024) {
+/**
+ * Read an uploaded File into a downscaled data URL (keeps the saved project small).
+ * Photos become JPEG unless they're PNG/GIF; pass keepAlpha for emoji, which are
+ * often transparent WebP (Discord's emoji format).
+ */
+export async function fileToDataUrl(file, maxSize = 1024, keepAlpha = /^image\/(png|gif)$/i.test(file.type)) {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
     if (!img) throw new Error('Could not read that image.');
-    return imageToDataUrl(img, maxSize, file.type === 'image/png' || file.type === 'image/gif');
+    return imageToDataUrl(img, maxSize, keepAlpha);
   } finally {
     imageCache.delete(url);
     URL.revokeObjectURL(url);
@@ -48,7 +52,7 @@ export async function urlToDataUrl(url, maxSize = 1024) {
   const img = await loadImage(url);
   if (!img) throw new Error("Couldn't load that URL. Try downloading the image and uploading it instead.");
   try {
-    return imageToDataUrl(img, maxSize, /\.png|\.gif|\.webp/i.test(url));
+    return imageToDataUrl(img, maxSize, /\.(png|gif|webp|avif|svg)(\?|#|$)/i.test(url));
   } catch {
     throw new Error("That site doesn't allow its images to be reused. Download the image and upload it instead.");
   }
