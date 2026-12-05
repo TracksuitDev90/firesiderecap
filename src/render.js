@@ -6,7 +6,7 @@
 // exported PNG: no DOM screenshotting quirks, identical output in every browser.
 
 import { rgba, shift, mix, hexToRgb, onColor } from './color.js';
-import { DISPLAY_FONTS } from './state.js';
+import { DISPLAY_FONTS, cardStyle } from './state.js';
 import { isImageValue } from './assets.js';
 
 export const CARD_W = 1000;
@@ -957,9 +957,12 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1, blan
   ctx.globalCompositeOperation = 'source-over';
   ctx.textBaseline = 'alphabetic';
 
+  // This card's own look (Randomize, or tweaks on the Card tab) over the shared style.
+  project = { ...project, style: cardStyle(project, member) };
   const st = project.style;
   const accent = member.accent;
-  const seed = hash(member.id || member.name || 'x');
+  // The seed places the backdrop glows and the no-photo gradient; Randomize re-rolls it.
+  const seed = hash(member.seed || member.id || member.name || 'x');
   const R = seeded(seed);
 
   const L = layoutCard(ctx, project, member, assets.emoji);

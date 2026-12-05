@@ -1,8 +1,9 @@
 # Fireside Recap Studio
 
 A live template for Fireside's end-of-year Discord recap cards, like Spotify Wrapped for the server.
-Fill in each member's stats, pick their accent colour, drop in their photo, and download a
-1000 × 1440 card. You can also export the whole server as a `.zip` in one go.
+Load your stats exports once and every card fills itself in as you type each member's name. Pick
+an accent colour (or hit **Randomize**), drop in their photo, and download a 1000 × 1440 card.
+You can also export the whole server as a `.zip` in one go.
 
 ![Three example cards](docs/preview.jpg)
 
@@ -35,15 +36,18 @@ Everything you enter autosaves in your browser. Nothing is uploaded anywhere.
 ## Yearly workflow
 
 1. **Fields tab:** set up this year's stats. Rename, reorder, add or remove fields.
-2. **Spreadsheet:** download a CSV with a column per field. Fill it in from Statbot and your XP bot
-   (Google Sheets, Excel and Numbers all work).
-3. **Import CSV:** every row becomes a card. Rows match existing cards by name, so you can
-   re-import after fixing a number.
-4. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
-   the card to reposition it, and scroll to zoom. **Match photo** picks an accent from their avatar.
-5. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
-6. **Save:** download a project file (includes photos) as a backup. Next year, open it and use
-   *Style → Start a new year* to clear the stats but keep names, photos, fields and styling.
+2. **Load data:** drop in your Statbot export, your XP bot export, a spreadsheet, or all of them at
+   once. Check where each column goes (it guesses), then either **Make cards** for everyone or
+   **Load only** and build cards one at a time. See [Your data](#your-data).
+3. **Make each card:** add a card and type their name. As soon as it matches someone in the data,
+   their stats fill in. Or search the member list for anyone in the data and click to add them.
+4. **Photos:** drag each member's avatar onto the preview. Drag the photo on the card to reposition
+   it, and scroll to zoom. **Match photo** picks an accent from their avatar.
+5. **Look:** pick an accent, or press **Randomize** (or the <kbd>R</kbd> key) until you like it.
+   See [Randomize](#randomize).
+6. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
+7. **Save:** download a project file (includes photos and data) as a backup. Next year, open it and
+   use *Style → Start a new year* to clear the stats and data but keep names, photos, fields and styling.
 
 ## Fields
 
@@ -75,11 +79,45 @@ A blank stub slot shows a quiet dash, so the three columns stay put on every car
 before the stub had slots are upgraded automatically: their first emoji keeps the tile, and the
 other two slots are added after it.
 
-## CSV format
+## Your data
 
-The first row is headers. `name` is required. `accent` (a hex colour like `#ff4d1f`) and
-`avatar_url` are optional. Every other column is matched to a field by its label (case
-insensitive). A column with no matching field creates a new Stat field.
+**Load data** (top bar) takes the stats exports you already have and keeps them in the project, so
+cards can fill themselves in from them. Nothing is uploaded anywhere.
+
+- **Formats:** CSV (comma, tab or semicolon), Excel `.xlsx` (every sheet with data is read) and
+  JSON (a list of people, `{ "name": { …stats } }`, or either wrapped in an object). Title rows above
+  the header row are skipped.
+- **Several files:** load Statbot and your XP bot side by side. People join up across files by name,
+  and by any **Another name to match** column (usernames, nicknames), so `safoof_` in one export
+  and `Safoof` in another are the same person. When two files fill the same field, the most
+  recently loaded one wins.
+- **Columns:** the dialog shows every column with an example value and where it goes: the name on
+  the card, another name to match, accent colour, photo URL, any of your fields, a new field (stat,
+  quote, ranked list or emoji), or skip. It guesses from the headers (`Msgs` → *Messages sent*,
+  `rank` → *Level rank*), skips ID columns, and remembers your choices for next time.
+- **Make cards / Load only:** *Make cards* creates a card for everyone in the data who doesn't have
+  one. *Load only* keeps the data handy: then name a card, or search the member list
+  (<kbd>Enter</kbd> adds the first match), and that person's card fills in.
+
+### How cards follow the data
+
+- **Live by name.** With *Fill cards in automatically* on, typing a name that matches someone fills
+  their card straight away. The Card tab shows who the card is linked to, with a picker to link it to
+  someone else, suggestions ("Did you mean…") when the name is close, and *Not linked* to stop.
+- **Your edits stay.** Values from the data are marked **data**. If you change one, the card keeps
+  your value and shows the data's value as a chip you can click to put it back. **use data** in the
+  link box resets the whole card.
+- **Updated exports.** Load a newer copy of a file (same name, or the same export on another day)
+  and it replaces the old one. Values you haven't edited update everywhere. Tick *Replace values
+  I've changed* to have the data win over edits too.
+- **Switching people.** Relink a card (or retype its name) and the old person's values swap for the
+  new person's, again keeping anything you typed yourself.
+- **Colours and photos.** An accent column applies unless you've picked a colour by hand. A photo URL
+  column loads the photo (if the image host allows it) unless you've uploaded one yourself.
+- Discord custom emoji written as `<:name:id>` become the emoji's image.
+
+The **Spreadsheet** button still downloads a CSV with a column per field, already filled with what's
+on the cards. Fill it in and load it back: its columns map one to one.
 
 ```csv
 name,accent,avatar_url,This year your vibes were,Messages sent,Voice hours,Level rank,Most mentioned,Top emoji,Most active
@@ -87,15 +125,28 @@ Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,107,#30,
 Cody,,,certified night owl,15230,88,#12,"Anette (143)",🔥,December / Saturdays
 ```
 
-For photos, uploading or dragging files in is the most reliable. Loading from a URL only works when
-the image host allows it.
-
 ## Style options
 
 Style tab: the event title, year, an optional top-right tag, and the fine print (`{name}` is
 replaced by the member's name). There's also a display font, name size (applies to every card),
 photo treatment (duotone, black & white, halftone, natural), film grain, chromatic aura, glow behind
 glass, glass see-through, base colours, and export size.
+
+### Randomize
+
+**Randomize** (under the card, in *Card → Look*, or the <kbd>R</kbd> key) gives the current card a new
+accent colour, photo treatment, photo strength, film grain, chromatic aura, glow, glass see-through,
+a faint tint in the glass, and a new arrangement of the glows behind it. The ranges stay inside what
+reads well on the ticket, so every roll still looks like part of the set. New colours are picked
+away from the card's current one and from hues other cards already use.
+
+- **Undo** (the arrow next to it) steps back through earlier rolls, one card at a time.
+- **Lock** (the padlock by the colour) keeps the accent, so Randomize only changes the effects.
+- *Card → Look → Effects on this card* shows the card's own settings to fine-tune by hand. *Use the
+  shared style* puts the card back on the Style tab's settings.
+- *Style → Randomize every card* rolls the whole set at once, spreading accents around the wheel.
+  *Back to the shared style* undoes that for every card. Fonts, name size and base colours are
+  always shared, so the set still reads as one series.
 
 "Behind glass" and "Glow behind glass" are what the see-through glass sits on. They're painted
 inside the ticket only, so the export stays transparent around it.
@@ -111,8 +162,11 @@ index.html          editor shell
 styles/app.css      editor UI
 styles/fonts.css    self-hosted @font-face rules
 src/render.js       the card: canvas layout + drawing (preview = export)
-src/main.js         editor: state, inspector, CSV, export, drag-to-frame
-src/state.js        data model, defaults, palettes, font presets
+src/main.js         editor: state, inspector, data dialog, export, drag-to-frame
+src/state.js        data model, defaults, palettes, font presets, per-card style
+src/data.js         data files: reading, column guessing, matching people, filling cards
+src/look.js         Randomize: accents and effect strengths
+src/xlsx.js         minimal .xlsx reader (no library)
 src/assets.js       image + Twemoji loading
 src/color.js        colour utilities + accent extraction
 src/csv.js, src/zip.js, src/storage.js

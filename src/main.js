@@ -1,11 +1,16 @@
 import { drawCard, stubFields, CARD_W, CARD_H } from './render.js';
 import {
   FIELD_TYPES, ACCENTS, DISPLAY_FONTS, IMAGE_STYLES,
-  defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, PROJECT_VERSION,
+  defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, cardStyle, hasOwnLook, PROJECT_VERSION,
 } from './state.js';
 import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from './assets.js';
 import { extractAccent, onColor } from './color.js';
-import { parseCsv, toCsv } from './csv.js';
+import { toCsv } from './csv.js';
+import {
+  ROLES, readDataFile, tableToSource, buildIndex, personValues, personFiles, applyPerson, suggestPeople,
+  normKey, normHeader, sampleValue, columnTypes, fileKey, rememberMap,
+} from './data.js';
+import { randomLook } from './look.js';
 import { makeZip } from './zip.js';
 import * as storage from './storage.js';
 
@@ -26,11 +31,16 @@ const state = {
   search: '',
   geometry: null,
   renderToken: 0,
+  draft: null, // the data dialog's unsaved files + column choices
+  looks: new Map(), // member id → earlier looks, for Undo after Randomize
+  lookOpen: false,
+  badUrls: new Set(), // photo URLs from the data that wouldn't load
 };
 
 const P = () => state.project;
 const active = () => P().members.find((m) => m.id === P().activeId) || P().members[0];
 const activeIndex = () => P().members.indexOf(active());
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ------------------------------------------------------------ fonts --
 
@@ -92,6 +102,139 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
+// -------------------------------------------------------------- data --
+// The loaded stats files (see data.js). Cards link to a person by name, and
+// fill in as soon as their name matches; values typed on a card are kept.
+
+let indexCache = null;
+const hasData = () => P().data.sources.length > 0;
+const dataIndex = () => (indexCache ||= buildIndex(P().data));
+const dataChanged = () => { indexCache = null; };
+
+/** The person in the data this card is linked to, or whose name it has. */
+function personFor(m) {
+  if (!m || !hasData()) return null;
+  const idx = dataIndex();
+  if (m.dataKey) {
+    const p = idx.byKey.get(m.dataKey);
+    if (p) return p;
+  }
+  if (m.dataKey === '') return null; // unlinked on purpose
+  return idx.byKey.get(normKey(m.name)) || null;
+}
+
+/** People in the data that no card is for yet. */
+function peopleWithoutCards(idx = dataIndex()) {
+  const have = new Set();
+  for (const m of P().members) {
+    if (m.sample) continue;
+    const linked = m.dataKey ? idx.byKey.get(m.dataKey) : null;
+    if (linked) have.add(linked);
+    const named = idx.byKey.get(normKey(m.name));
+    if (named) have.add(named);
+  }
+  return idx.people.filter((p) => !have.has(p));
+}
+
+let photoFailTimer = 0;
+let photoFails = 0;
+function syncAvatar(m, url, overwrite) {
+  if (!url) {
+    // The photo came from the data and this person has none: take it off.
+    if (m.avatarSrc) { m.avatar = null; delete m.avatarSrc; }
+    return;
+  }
+  if (m.avatar && !m.avatarSrc) return; // a photo they uploaded always wins
+  if (m.photoOff && !overwrite) return; // removed on purpose
+  if (m.avatarSrc === url && m.avatar) return;
+  if (state.badUrls.has(url)) return;
+  m.avatarSrc = url;
+  urlToDataUrl(url)
+    .then((d) => {
+      if (m.avatarSrc !== url || !P().members.includes(m)) return;
+      Object.assign(m, { avatar: d, avatarZoom: 1, avatarX: 0.5, avatarY: 0.4 });
+      delete m.photoOff;
+      changed({ members: true, inspector: m === active() && state.tab === 'member' });
+    })
+    .catch(() => {
+      state.badUrls.add(url);
+      if (m.avatarSrc === url) delete m.avatarSrc;
+      photoFails++;
+      clearTimeout(photoFailTimer);
+      photoFailTimer = setTimeout(() => {
+        toast(`Couldn’t load ${plural(photoFails, 'photo')} from your data (the image host blocks it). Upload those by hand.`, { error: true });
+        photoFails = 0;
+      }, 1200);
+    });
+}
+
+/** Fill a card from a person in the data. Returns whether anything changed. */
+function syncMember(m, person = personFor(m), { overwrite = false } = {}) {
+  if (!person) return false;
+  // The untouched sample card's made-up values shouldn't count as edits.
+  const { changed: did, avatar } = applyPerson(m, person, P().fields, { overwrite: overwrite || !!m.sample });
+  m.dataKey = person.key;
+  if (did) delete m.sample;
+  syncAvatar(m, avatar, overwrite);
+  return did;
+}
+
+/** Link every card to its person (by name) and, with auto-fill on, fill it. */
+function linkAll({ overwrite = false, fill = P().data.autoFill } = {}) {
+  let n = 0;
+  for (const m of P().members) {
+    const person = personFor(m);
+    if (!person) continue;
+    m.dataKey = person.key;
+    if ((fill || overwrite) && syncMember(m, person, { overwrite })) n++;
+  }
+  return n;
+}
+
+function addFromData(person) {
+  const p = P();
+  if (p.members.every((x) => x.sample)) p.members = []; // the first real card replaces the sample
+  const m = { ...blankMember(nextAccent(p.members)), name: person.name, dataKey: person.key };
+  p.members.push(m);
+  syncMember(m, person);
+  return m;
+}
+
+/** A card for everyone in the data who doesn't have one; the rest get filled. */
+function makeAllCards({ overwrite = false } = {}) {
+  const p = P();
+  const missing = peopleWithoutCards();
+  if (p.members.every((x) => x.sample)) p.members = [];
+  const filled = linkAll({ overwrite, fill: true });
+  for (const person of missing) addFromData(person);
+  if (!p.members.length) p.members.push(blankMember());
+  if (!p.members.some((m) => m.id === p.activeId)) p.activeId = p.members[0].id;
+  return { added: missing.length, filled };
+}
+
+/** Typing a name that matches someone in the data links (and fills) the card. */
+function relinkByName(m) {
+  if (!hasData()) return false;
+  const person = dataIndex().byKey.get(normKey(m.name));
+  if (!person || person.key === m.dataKey) return false;
+  m.dataKey = person.key;
+  if (P().data.autoFill) syncMember(m, person);
+  return true;
+}
+
+function linkTo(m, key) {
+  const person = dataIndex().byKey.get(key);
+  if (!person) return;
+  if (!String(m.name || '').trim() || m.name === blankMember().name) m.name = person.name;
+  m.dataKey = person.key;
+  syncMember(m, person);
+  changed({ members: true, inspector: true });
+}
+
+function updateDataButton() {
+  $('#data-btn-label').textContent = hasData() ? `Data · ${dataIndex().people.length}` : 'Load data';
+}
+
 // ------------------------------------------------------------ saving --
 
 let saveTimer = 0;
@@ -109,6 +252,7 @@ function changed({ members = false, inspector = false } = {}) {
   if (members) renderMembers();
   if (inspector) renderInspector();
   applyAccent();
+  updateDataButton();
   scheduleRender();
   persist();
 }
@@ -130,6 +274,7 @@ function applyAccent() {
   const accent = active().accent;
   document.documentElement.style.setProperty('--accent', accent);
   document.documentElement.style.setProperty('--on-accent', onColor(accent));
+  $('#undo-look').disabled = !(state.looks.get(active().id) || []).length;
 }
 
 function filledCount(m) {
@@ -145,7 +290,27 @@ function renderMembers() {
   const items = members
     .map((m, i) => ({ m, i }))
     .filter(({ m }) => !q || String(m.name).toLowerCase().includes(q));
-  list.innerHTML = items.length
+  // From the data: search finds people without a card yet; one click makes theirs.
+  let extra = '';
+  if (hasData()) {
+    const missing = peopleWithoutCards();
+    if (q) {
+      const kq = normKey(q);
+      extra = missing
+        .filter((p) => p.name.toLowerCase().includes(q) || p.keys.some((k) => k.includes(kq)))
+        .slice(0, 8)
+        .map((p) => `<li class="member-item ghost" role="option" aria-selected="false" data-action="add-from-data" data-key="${esc(p.key)}"
+            title="Make a card for ${esc(p.name)}, filled from your data">
+            <span class="avatar">+</span>
+            <span class="member-meta"><strong>${esc(p.name)}</strong><span>add from data</span></span>
+          </li>`)
+        .join('');
+    } else if (missing.length) {
+      extra = `<li class="member-data" role="presentation">${missing.length} more ${missing.length === 1 ? 'person' : 'people'} in your data.
+        Search to add someone, or <button class="link" data-action="add-all-from-data">add all ${missing.length}</button>.</li>`;
+    }
+  }
+  list.innerHTML = items.length || extra
     ? items
         .map(({ m, i }) => {
           const n = filledCount(m);
@@ -157,7 +322,7 @@ function renderMembers() {
             <span class="fill${n === total ? ' done' : ''}" title="${n} of ${total} fields filled">${n}/${total}</span>
           </li>`;
         })
-        .join('')
+        .join('') + extra
     : `<li class="member-empty">No one matches “${esc(state.search)}”.</li>`;
   const idx = activeIndex();
   $('#pager-label').innerHTML = `${esc(active().name || 'Untitled')}<em>${idx + 1}/${members.length}</em>`;
@@ -170,6 +335,12 @@ const icon = {
   down: '<svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg>',
   x: '<svg viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></svg>',
   image: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 15 4-4 3 3 2-2 3 3"/></svg>',
+  dice: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3.2"/><circle cx="7.2" cy="7.2" r=".85" fill="currentColor"/><circle cx="10" cy="10" r=".85" fill="currentColor"/><circle cx="12.8" cy="12.8" r=".85" fill="currentColor"/></svg>',
+  undo: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 4 8l3.5 3.5"/><path d="M4.5 8H12a4.5 4.5 0 0 1 0 9H9"/></svg>',
+  lock: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>',
+  unlock: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 5.8-1.1"/></svg>',
+  plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>',
+  restore: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5V6.5h3"/></svg>',
 };
 
 function rangeField(label, key, value, min, max, step, fmt = (v) => `${Math.round(v * 100)}`, scope = 's') {
@@ -178,10 +349,10 @@ function rangeField(label, key, value, min, max, step, fmt = (v) => `${Math.roun
     <output>${fmt(Number(value))}</output></div></label>`;
 }
 
-function colorField(label, key, value) {
+function colorField(label, key, value, scope = 's') {
   return `<label class="field"><span>${label}</span>
-    <div class="color-input"><input type="color" data-s="${key}" value="${esc(value)}" aria-label="${label}">
-    <input type="text" data-s="${key}" value="${esc(value)}" spellcheck="false" aria-label="${label} hex"></div></label>`;
+    <div class="color-input"><input type="color" data-${scope}="${key}" value="${esc(value)}" aria-label="${label}">
+    <input type="text" data-${scope}="${key}" value="${esc(value)}" spellcheck="false" aria-label="${label} hex"></div></label>`;
 }
 
 function valueInput(f, m) {
@@ -200,8 +371,92 @@ function valueInput(f, m) {
   return `<input type="text" class="value-input big" data-v="${f.id}" value="${esc(v)}" placeholder="${ph}" aria-label="${esc(f.label)}">`;
 }
 
-const valueField = (f, m) =>
-  `<label class="field"><span>${esc(f.label)}<em>${FIELD_TYPES[f.type].label}</em></span>${valueInput(f, m)}</label>`;
+/** "data" when the value came from the data file; a restore chip when the card says something else. */
+function dataTag(f, m, pv) {
+  const dv = pv?.values[f.id];
+  if (dv === undefined) return '';
+  if (String(m.values[f.id] ?? '') === dv) return '<i class="data-tag" title="From your data">data</i>';
+  const shown = isImageValue(dv) ? 'custom emoji' : dv.length > 16 ? `${dv.slice(0, 15)}…` : dv;
+  return `<button class="data-chip" data-action="use-data" data-id="${f.id}" title="Use the value from your data: ${esc(dv)}">${icon.restore}<span>${esc(shown)}</span></button>`;
+}
+
+const valueField = (f, m, pv) =>
+  `<label class="field"><span>${esc(f.label)}<span class="field-meta">${dataTag(f, m, pv)}<em>${FIELD_TYPES[f.type].label}</em></span></span>${valueInput(f, m)}</label>`;
+
+/** Who this card is in the data, with a picker to change it. */
+function dataBox(m) {
+  if (!hasData()) {
+    return `<p class="note data-cta" id="data-box">Have a stats export? <button class="link" data-action="data">Load your data</button>
+      and cards fill themselves in as you type each name.</p>`;
+  }
+  const idx = dataIndex();
+  const person = personFor(m);
+  const options = `<option value="">${person ? 'Not linked' : 'Pick someone from your data…'}</option>`
+    + idx.people.map((p) => `<option value="${esc(p.key)}" ${p === person ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  if (person) {
+    const pv = personValues(person, P().fields);
+    const ids = Object.keys(pv.values);
+    const differ = ids.filter((id) => String(m.values[id] ?? '') !== pv.values[id]).length;
+    return `<div class="data-box linked" id="data-box">
+      <div class="data-row"><span class="dot" aria-hidden="true"></span>
+        <select class="data-select" data-link aria-label="Linked to this person in your data">${options}</select></div>
+      <p class="data-meta">${plural(ids.length, 'value')} from ${esc(personFiles(person).join(', '))}${differ
+        ? ` · ${differ} changed here <button class="link" data-action="fill-from-data" title="Replace this card's values with the ones in your data">use data</button>`
+        : ''}</p>
+    </div>`;
+  }
+  const sugg = suggestPeople(m.name, idx.people);
+  return `<div class="data-box" id="data-box">
+    <div class="data-row"><span class="dot off" aria-hidden="true"></span>
+      <select class="data-select" data-link aria-label="Link this card to someone in your data">${options}</select></div>
+    <p class="data-meta">${sugg.length
+      ? `Did you mean ${sugg.map((p) => `<button class="chip" data-action="link-data" data-key="${esc(p.key)}">${esc(p.name)}</button>`).join(' ')}`
+      : 'No one in your data has this name. Type it as it is there, or pick them above.'}</p>
+  </div>`;
+}
+
+const pct = (v) => `${Math.round(v * 100)}`;
+
+/** Accent + Randomize + this card's own effects. */
+function lookSection(m) {
+  const st = cardStyle(P(), m);
+  const own = hasOwnLook(m);
+  const canUndo = (state.looks.get(m.id) || []).length > 0;
+  return `
+  <section class="section">
+    <h3 class="section-title">Look
+      <span class="title-actions">
+        <button class="icon-btn small" data-action="undo-look" ${canUndo ? '' : 'disabled'} title="Back to the previous look" aria-label="Undo randomize">${icon.undo}</button>
+        <button class="btn small" data-action="randomize" title="Random colour and effects for this card (R)">${icon.dice}Randomize</button>
+      </span>
+    </h3>
+    <div class="swatches">
+      ${ACCENTS.map((a) => `<button class="swatch" style="--c:${a.hex}" data-action="set-accent" data-hex="${a.hex}"
+        aria-pressed="${a.hex.toLowerCase() === String(m.accent).toLowerCase()}" title="${a.name}" aria-label="${a.name}"></button>`).join('')}
+    </div>
+    <div class="color-row">
+      <div class="color-input"><input type="color" data-m="accent" value="${esc(m.accent)}" aria-label="Custom accent">
+        <input type="text" data-m="accent" value="${esc(m.accent)}" spellcheck="false" aria-label="Accent hex"></div>
+      ${m.avatar ? '<button class="btn small" data-action="accent-from-photo" title="Pick a vivid colour from their photo">Match photo</button>' : ''}
+      <button class="icon-btn lock${m.lockAccent ? ' on' : ''}" data-action="lock-accent" aria-pressed="${!!m.lockAccent}"
+        title="${m.lockAccent ? 'Colour locked: Randomize keeps it' : 'Lock this colour so Randomize keeps it'}" aria-label="Lock accent colour">${m.lockAccent ? icon.lock : icon.unlock}</button>
+    </div>
+    <details class="more" ${state.lookOpen ? 'open' : ''}>
+      <summary>Effects on this card <em class="pill${own ? ' on' : ''}" id="look-pill">${own ? 'Own look' : 'Shared style'}</em></summary>
+      <div class="more-body">
+        <label class="field"><span>Photo treatment</span>
+          <select data-l="imageStyle">${Object.entries(IMAGE_STYLES).map(([k, l]) => `<option value="${k}" ${k === st.imageStyle ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        ${rangeField('Photo strength', 'imageStrength', st.imageStrength, 0, 1, 0.01, pct, 'l')}
+        ${rangeField('Film grain', 'grain', st.grain, 0, 1, 0.01, pct, 'l')}
+        ${rangeField('Chromatic aura on name', 'aura', st.aura, 0, 1, 0.01, pct, 'l')}
+        ${rangeField('Glow behind glass', 'glow', st.glow, 0, 1, 0.01, pct, 'l')}
+        ${rangeField('Glass see-through', 'glass', st.glass, 0, 1, 0.01, pct, 'l')}
+        ${colorField('Glass tint', 'ticket', st.ticket, 'l')}
+        <button class="btn small" data-action="clear-look" id="clear-look" ${own ? '' : 'disabled'}>Use the shared style</button>
+      </div>
+    </details>
+  </section>`;
+}
 
 function memberTab() {
   const m = active();
@@ -209,10 +464,13 @@ function memberTab() {
   const count = P().members.length;
   const stub = stubFields(P());
   const body = P().fields.filter((f) => !stub.includes(f));
+  const pv = hasData() ? personValues(personFor(m), P().fields) : null;
   return `
   <section class="section">
-    <label class="field"><span>Display name</span>
-      <input type="text" data-m="name" value="${esc(m.name)}" placeholder="Username" autocomplete="off"></label>
+    <label class="field"><span>Display name${hasData() ? '<em>matches your data as you type</em>' : ''}</span>
+      <input type="text" data-m="name" value="${esc(m.name)}" placeholder="Username" autocomplete="off" ${hasData() ? 'list="people-list"' : ''}></label>
+    ${hasData() ? `<datalist id="people-list">${dataIndex().people.map((p) => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>` : ''}
+    ${dataBox(m)}
   </section>
 
   <section class="section">
@@ -233,28 +491,17 @@ function memberTab() {
     ${m.avatar ? '' : '<p class="note">No photo? The card uses a hypercolor gradient in this member’s accent instead.</p>'}
   </section>
 
-  <section class="section">
-    <h3 class="section-title">Accent colour</h3>
-    <div class="swatches">
-      ${ACCENTS.map((a) => `<button class="swatch" style="--c:${a.hex}" data-action="set-accent" data-hex="${a.hex}"
-        aria-pressed="${a.hex.toLowerCase() === String(m.accent).toLowerCase()}" title="${a.name}" aria-label="${a.name}"></button>`).join('')}
-    </div>
-    <div class="color-row">
-      <div class="color-input"><input type="color" data-m="accent" value="${esc(m.accent)}" aria-label="Custom accent">
-        <input type="text" data-m="accent" value="${esc(m.accent)}" spellcheck="false" aria-label="Accent hex"></div>
-      ${m.avatar ? '<button class="btn small" data-action="accent-from-photo" title="Pick a vivid colour from their photo">Match photo</button>' : ''}
-    </div>
-  </section>
+  ${lookSection(m)}
 
   <section class="section">
     <h3 class="section-title">Stats <small>blank = hidden on this card</small></h3>
-    ${body.map((f) => valueField(f, m)).join('')}
+    ${body.map((f) => valueField(f, m, pv)).join('')}
     ${body.length ? '' : '<p class="note">No fields yet. Add some in the Fields tab.</p>'}
   </section>
 
   <section class="section">
     <h3 class="section-title">Ticket stub <small>blank = a quiet dash</small></h3>
-    ${stub.map((f) => valueField(f, m)).join('')}
+    ${stub.map((f) => valueField(f, m, pv)).join('')}
     ${stub.length ? '' : '<p class="note">Nothing in the stub. Tick “In stub” on a stat or emoji in the Fields tab.</p>'}
   </section>
 
@@ -307,8 +554,19 @@ function fieldsTab() {
 
 function styleTab() {
   const { event: ev, style: st } = P();
-  const pct = (v) => `${Math.round(v * 100)}`;
+  const m = active();
+  const own = P().members.filter(hasOwnLook).length;
   return `
+  ${hasOwnLook(m) ? `<p class="callout">${esc(m.name || 'This card')} has their own look (Card tab › Look), so the photo, texture and glass settings here don’t change their card.</p>` : ''}
+  <section class="section">
+    <h3 class="section-title">Randomize <small>${own} of ${P().members.length} with their own look</small></h3>
+    <p class="note">Give every card its own accent, photo treatment and effect strengths in one go. Locked colours stay, and each card can still be undone on its own.</p>
+    <div class="danger-zone">
+      <button class="btn small" data-action="randomize-all">${icon.dice}Randomize every card</button>
+      <button class="btn small" data-action="clear-all-looks" ${own ? '' : 'disabled'}>Back to the shared style</button>
+    </div>
+  </section>
+
   <section class="section">
     <h3 class="section-title">Event</h3>
     <div class="grid-2">
@@ -329,14 +587,14 @@ function styleTab() {
   </section>
 
   <section class="section">
-    <h3 class="section-title">Photo treatment</h3>
+    <h3 class="section-title">Photo treatment <small>shared</small></h3>
     <label class="field"><span>Style</span>
       <select data-s="imageStyle">${Object.entries(IMAGE_STYLES).map(([k, l]) => `<option value="${k}" ${k === st.imageStyle ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${rangeField('Photo strength', 'imageStrength', st.imageStrength, 0, 1, 0.01, pct)}
   </section>
 
   <section class="section">
-    <h3 class="section-title">Texture &amp; glass</h3>
+    <h3 class="section-title">Texture &amp; glass <small>shared</small></h3>
     ${rangeField('Film grain', 'grain', st.grain, 0, 1, 0.01, pct)}
     ${rangeField('Glow behind glass', 'glow', st.glow, 0, 1, 0.01, pct)}
     ${rangeField('Glass see-through', 'glass', st.glass, 0, 1, 0.01, pct)}
@@ -372,12 +630,40 @@ function styleTab() {
   </section>`;
 }
 
+/** A selector that finds the same control again after the inspector is rebuilt. */
+function controlKey(el) {
+  if (!el || !$('#inspector').contains(el)) return null;
+  const tag = el.tagName.toLowerCase();
+  const type = tag === 'input' && el.getAttribute('type') ? `[type="${el.getAttribute('type')}"]` : '';
+  for (const k of ['m', 'v', 's', 'e', 'l', 'f']) {
+    if (el.dataset[k]) return `${tag}[data-${k}="${CSS.escape(el.dataset[k])}"]${el.dataset.prop ? `[data-prop="${el.dataset.prop}"]` : ''}${type}`;
+  }
+  if (el.dataset.link !== undefined) return `${tag}[data-link]`;
+  return el.id ? `#${CSS.escape(el.id)}` : null;
+}
+
 function renderInspector() {
   document.querySelectorAll('.tabs [role=tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === state.tab));
   const body = $('#inspector');
   const scroll = body.scrollTop;
+  // Keep focus and the caret where they were (a name that matches the data
+  // rebuilds the card's values while you're still typing it).
+  const focused = document.activeElement;
+  const key = controlKey(focused);
+  let sel = null;
+  try { sel = key && focused.selectionStart !== null ? [focused.selectionStart, focused.selectionEnd] : null; } catch { sel = null; }
   body.innerHTML = state.tab === 'fields' ? fieldsTab() : state.tab === 'style' ? styleTab() : memberTab();
   body.scrollTop = scroll;
+  const el = key && body.querySelector(key);
+  if (el) {
+    el.focus({ preventScroll: true });
+    if (sel) try { el.setSelectionRange(sel[0], sel[1]); } catch { /* not a text control */ }
+  }
+}
+
+function refreshDataBox() {
+  const box = $('#data-box');
+  if (box) box.outerHTML = dataBox(active());
 }
 
 // ------------------------------------------------------- input binding --
@@ -403,21 +689,50 @@ $('#inspector').addEventListener('input', (e) => {
   const t = e.target;
   const d = t.dataset;
   const m = active();
-  if (d.m) {
+  if (d.m === 'name') {
+    m.name = t.value;
+    delete m.sample;
+    // A name that matches someone in the data links the card and fills it in, live.
+    const relinked = relinkByName(m);
+    changed({ members: true, inspector: relinked });
+    if (!relinked) refreshDataBox();
+  } else if (d.m) {
     let v = readInput(t);
     if (d.m === 'accent') {
       if (!isHex(v)) return;
       v = v.trim().toLowerCase();
       syncSiblings(t, d.m, v);
       document.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-pressed', s.dataset.hex === v));
+      m.accentSet = true; // picked by hand: the data's colour won't replace it
     } else syncSiblings(t, d.m, v);
     m[d.m] = v;
     delete m.sample;
-    changed({ members: d.m === 'name' || d.m === 'accent' });
+    changed({ members: d.m === 'accent' });
+  } else if (d.l) {
+    // This card's own effects, over the shared style.
+    let v = readInput(t);
+    if (t.type === 'color' || (t.type === 'text' && t.closest('.color-input'))) {
+      if (!isHex(v)) return;
+      v = v.trim().toLowerCase();
+    }
+    syncSiblings(t, d.l, v);
+    m.look = { ...(m.look || {}), [d.l]: v };
+    delete m.sample;
+    const pill = $('#look-pill');
+    if (pill) { pill.textContent = 'Own look'; pill.classList.add('on'); }
+    const reset = $('#clear-look');
+    if (reset) reset.disabled = false;
+    changed();
   } else if (d.v) {
     m.values[d.v] = t.value;
     delete m.sample;
     changed({ members: true });
+    // Swap "data" for a restore chip (or back) without rebuilding the inputs.
+    const meta = t.closest('.field')?.querySelector('.field-meta');
+    const f = P().fields.find((x) => x.id === d.v);
+    if (meta && f && hasData()) {
+      meta.innerHTML = `${dataTag(f, m, personValues(personFor(m), P().fields))}<em>${FIELD_TYPES[f.type].label}</em>`;
+    }
   } else if (d.s) {
     let v = readInput(t);
     if (t.type === 'color' || (t.type === 'text' && t.closest('.color-input'))) {
@@ -440,9 +755,225 @@ $('#inspector').addEventListener('input', (e) => {
   }
 });
 
+$('#inspector').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.link === undefined) return;
+  const m = active();
+  if (t.value) return linkTo(m, t.value);
+  // "Not linked": keep the values, stop following the data.
+  m.dataKey = '';
+  m.dataFilled = {};
+  delete m.avatarSrc;
+  changed({ members: true, inspector: true });
+});
+
+// <details> toggle doesn't bubble; listen in the capture phase.
+$('#inspector').addEventListener('toggle', (e) => {
+  if (e.target.matches?.('details.more')) state.lookOpen = e.target.open;
+}, true);
+
 $('#member-search').addEventListener('input', (e) => {
   state.search = e.target.value;
   renderMembers();
+});
+$('#member-search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const first = $('#member-list [data-action]');
+  if (first) {
+    e.preventDefault();
+    first.click();
+  }
+});
+
+// -------------------------------------------------------- data dialog --
+// Files are staged in `state.draft` until Load/Save, so Cancel changes nothing.
+
+const dlg = $('#data-dialog');
+
+function openDataDialog(newSources = []) {
+  const p = P();
+  const draft = state.draft && dlg.open ? state.draft : {
+    sources: p.data.sources.map((src) => ({
+      ...src,
+      map: src.map.map((t) => (!t || ROLES.includes(t) || p.fields.some((f) => f.id === t) ? t : '')),
+      newTypes: columnTypes(src),
+    })),
+    autoFill: p.data.autoFill,
+    overwrite: false,
+    fresh: [],
+  };
+  for (const ns of newSources) {
+    // A newer copy of a loaded file replaces it (re-importing after fixing a number):
+    // same name, or the same export on another day (same headers).
+    const same = (x) => x.fileName === ns.fileName
+      || (fileKey(x.fileName) === fileKey(ns.fileName) && x.headers.join('\u0000') === ns.headers.join('\u0000'));
+    const i = draft.sources.findIndex(same);
+    if (i >= 0) draft.sources[i] = ns;
+    else draft.sources.push(ns);
+    draft.fresh.push(ns.id);
+  }
+  state.draft = draft;
+  renderDataDialog();
+  if (!dlg.open) dlg.showModal();
+}
+
+function closeDataDialog() {
+  state.draft = null;
+  if (dlg.open) dlg.close();
+}
+
+function mapOptions(src, i) {
+  const t = src.map[i] || '';
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === t ? 'selected' : ''}>${esc(label)}</option>`;
+  return opt('', 'Skip')
+    + `<optgroup label="Who it is">${opt('name', 'Name on the card')}${opt('alias', 'Another name to match')}</optgroup>`
+    + `<optgroup label="Card">${opt('accent', 'Accent colour')}${opt('avatar', 'Photo URL')}</optgroup>`
+    + (P().fields.length ? `<optgroup label="Fields">${P().fields.map((f) => opt(f.id, f.label)).join('')}</optgroup>` : '')
+    + `<optgroup label="Make a new field">${Object.entries(FIELD_TYPES).map(([k, ft]) => opt(`new:${k}`, `New ${ft.label.toLowerCase()} field`)).join('')}</optgroup>`;
+}
+
+function sourceBlock(src, idx) {
+  const nameCol = src.map.indexOf('name');
+  const names = nameCol < 0 ? [] : [...new Set(src.rows.map((r) => normKey(r[nameCol])).filter(Boolean))];
+  const matched = names.filter((k) => {
+    const person = idx.byKey.get(k);
+    return person && P().members.some((m) => !m.sample && (m.dataKey === person.key || person.keys.includes(normKey(m.name))));
+  }).length;
+  const used = src.map.filter(Boolean).length;
+  return `<section class="source">
+    <div class="source-head">
+      <div><strong>${esc(src.fileName)}</strong>
+        <span>${nameCol < 0 ? `${plural(src.rows.length, 'row')}` : `${names.length} ${names.length === 1 ? 'person' : 'people'}`} · ${used} of ${plural(src.headers.length, 'column')} used${matched ? ` · ${matched} already have cards` : ''}</span></div>
+      <button type="button" class="btn small ghost danger" data-action="data-remove-source" data-id="${src.id}">Remove</button>
+    </div>
+    ${nameCol < 0 ? '<p class="warn">Which column has people’s names? Set it to “Name on the card”.</p>' : ''}
+    <div class="map-table" role="table" aria-label="Columns in ${esc(src.fileName)}">
+      <div class="map-row head" role="row"><span role="columnheader">Column</span><span role="columnheader">Example</span><span role="columnheader">Goes to</span></div>
+      ${src.headers.map((h, i) => {
+        const sample = sampleValue(src, i);
+        return `<div class="map-row${src.map[i] ? '' : ' skipped'}" role="row">
+          <span class="map-col" role="cell" title="${esc(h)}">${esc(h)}</span>
+          <span class="map-sample" role="cell" title="${esc(sample)}">${esc(sample) || '<i>empty</i>'}</span>
+          <span role="cell"><select data-map="${src.id}" data-col="${i}" aria-label="Where “${esc(h)}” goes">${mapOptions(src, i)}</select></span>
+        </div>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
+function renderDataDialog() {
+  const d = state.draft;
+  if (!d) return;
+  const idx = buildIndex(d);
+  const total = idx.people.length;
+  const missing = peopleWithoutCards(idx).length;
+  const ready = d.sources.every((src) => src.map.includes('name'));
+  const fresh = d.fresh.length > 0;
+  const scroll = $('.modal-body', dlg)?.scrollTop || 0;
+  const second = fresh ? 'Load only' : 'Save';
+  dlg.innerHTML = `<div class="modal-card">
+    <header class="modal-head">
+      <div>
+        <h2 id="data-title">Your data</h2>
+        <p>Load your stats once. Each card fills itself in from the row with the same name, as you type it.</p>
+      </div>
+      <button type="button" class="icon-btn" data-action="close-data" aria-label="Close">${icon.x}</button>
+    </header>
+    <div class="modal-body">
+      ${d.sources.map((src) => sourceBlock(src, idx)).join('')
+        || '<p class="empty-data">No data files loaded. Saving now leaves every card’s values as they are.</p>'}
+      <div class="modal-row">
+        <button type="button" class="btn small" data-action="data-add-file">${icon.plus}Add a file</button>
+        <span>CSV, Excel (.xlsx) or JSON. People in different files join up by name.</span>
+      </div>
+      <label class="check"><input type="checkbox" data-draft="autoFill" ${d.autoFill ? 'checked' : ''}>
+        Fill cards in automatically when their name matches someone</label>
+      <label class="check"><input type="checkbox" data-draft="overwrite" ${d.overwrite ? 'checked' : ''}>
+        Replace values I’ve changed on cards with the ones in the data</label>
+    </div>
+    <footer class="modal-foot">
+      <span class="modal-sum">${total ? `${total} ${total === 1 ? 'person' : 'people'} · ${total - missing} with a card` : ''}</span>
+      <button type="button" class="btn ghost" data-action="close-data">Cancel</button>
+      ${missing && ready
+        ? `<button type="button" class="btn" data-action="commit-data" title="Keep the data handy; cards fill in when you name them">${second}</button>
+           <button type="button" class="btn primary" data-action="commit-data" data-make="1" title="A card for everyone in the data who doesn't have one yet">Make ${plural(missing, 'card')}</button>`
+        : `<button type="button" class="btn primary" data-action="commit-data" ${ready ? '' : 'disabled'}>${fresh ? 'Load' : 'Save'}</button>`}
+    </footer>
+  </div>`;
+  $('.modal-body', dlg).scrollTop = scroll;
+}
+
+function commitData(make) {
+  const d = state.draft;
+  if (!d) return;
+  if (!d.sources.every((src) => src.map.includes('name'))) {
+    return toast('Pick the column with people’s names in every file first.', { error: true });
+  }
+  const p = P();
+  const created = [];
+  for (const src of d.sources) {
+    src.map = src.map.map((t, i) => {
+      if (!t.startsWith('new:')) return t;
+      const label = src.headers[i];
+      let f = p.fields.find((x) => normHeader(x.label) === normHeader(label));
+      if (!f) {
+        const type = FIELD_TYPES[t.slice(4)] ? t.slice(4) : 'stat';
+        f = { id: uid(), label, type };
+        p.fields.push(f);
+        created.push(label);
+      }
+      return f.id;
+    });
+    // Remember the choices, so a re-upload or next year's export maps itself.
+    rememberMap(p.data.memory, src);
+  }
+  p.data.sources = d.sources.map(({ newTypes, ...src }) => src);
+  p.data.autoFill = d.autoFill;
+  const overwrite = d.overwrite;
+  dataChanged();
+  closeDataDialog();
+
+  let msg;
+  if (make) {
+    const r = makeAllCards({ overwrite });
+    msg = `Made ${plural(r.added, 'card')}${r.filled ? `, filled ${r.filled} more` : ''}.`;
+  } else {
+    const n = linkAll({ overwrite });
+    const total = dataIndex().people.length;
+    msg = total
+      ? `Loaded ${total} ${total === 1 ? 'person' : 'people'}.${n ? ` Filled ${plural(n, 'card')}.` : ''} Type a name on a card, or search the member list, to pull someone in.`
+      : 'Data removed. Cards keep their values.';
+  }
+  if (created.length) msg += ` New field${created.length === 1 ? '' : 's'}: ${created.join(', ')}.`;
+  changed({ members: true, inspector: true });
+  toast(msg);
+}
+
+dlg.addEventListener('change', (e) => {
+  const t = e.target;
+  const d = state.draft;
+  if (!d) return;
+  if (t.dataset.map) {
+    const src = d.sources.find((x) => x.id === t.dataset.map);
+    if (!src) return;
+    const i = Number(t.dataset.col);
+    if (t.value === 'name') src.map = src.map.map((x) => (x === 'name' ? 'alias' : x)); // one name column per file
+    src.map[i] = t.value;
+    renderDataDialog();
+    $(`select[data-map="${src.id}"][data-col="${i}"]`, dlg)?.focus();
+  } else if (t.dataset.draft) {
+    d[t.dataset.draft] = t.checked;
+  }
+});
+dlg.addEventListener('close', () => { state.draft = null; });
+// Click on the dim backdrop (not a drag that ends there) closes it.
+let downOnBackdrop = false;
+dlg.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dlg; });
+dlg.addEventListener('click', (e) => { if (downOnBackdrop && e.target === dlg) closeDataDialog(); });
+dlg.addEventListener('dragover', (e) => e.preventDefault());
+dlg.addEventListener('drop', (e) => {
+  e.preventDefault();
+  handleFiles(e.dataTransfer.files);
 });
 
 // ------------------------------------------------------------ actions --
@@ -460,20 +991,23 @@ function step(dir) {
   selectMember(ms[i].id);
 }
 
-function pickFile(id) {
+function pickFiles(id) {
   return new Promise((resolve) => {
     const input = $(id);
     input.value = '';
-    input.onchange = () => resolve(input.files[0] || null);
+    input.onchange = () => resolve(Array.from(input.files || []));
     input.click();
   });
 }
+const pickFile = async (id) => (await pickFiles(id))[0] || null;
 
 async function setPhoto(file) {
   try {
     const m = active();
     m.avatar = await fileToDataUrl(file);
     Object.assign(m, { avatarZoom: 1, avatarX: 0.5, avatarY: 0.4 });
+    delete m.avatarSrc; // their own photo now: the data won't replace it
+    delete m.photoOff;
     delete m.sample;
     changed({ members: true, inspector: state.tab === 'member' });
   } catch (err) {
@@ -499,13 +1033,6 @@ async function exportAll() {
   }
 }
 
-const HEADER_ALIASES = {
-  name: ['name', 'username', 'user', 'member', 'display name', 'displayname'],
-  accent: ['accent', 'color', 'colour', 'accent color', 'accent colour'],
-  avatar: ['avatar', 'avatar url', 'avatar_url', 'pfp', 'photo', 'image', 'profile picture'],
-};
-const norm = (s) => String(s || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
-
 function downloadCsv() {
   const fields = P().fields;
   const rows = [['name', 'accent', 'avatar_url', ...fields.map((f) => f.label)]];
@@ -517,87 +1044,73 @@ function downloadCsv() {
   toast('Spreadsheet downloaded. Fill it in, then use Import CSV.');
 }
 
-async function importCsv(text) {
-  const rows = parseCsv(text);
-  if (rows.length < 2) return toast('That CSV has no data rows.', { error: true });
-  const headers = rows[0].map(norm);
-  const col = (key) => headers.findIndex((h) => HEADER_ALIASES[key].includes(h));
-  const nameCol = col('name') >= 0 ? col('name') : 0;
-  const accentCol = col('accent');
-  const avatarCol = col('avatar');
-  const p = P();
-
-  // Map remaining columns to fields (creating any that don't exist yet).
-  const created = [];
-  const fieldCols = [];
-  headers.forEach((h, i) => {
-    if ([nameCol, accentCol, avatarCol].includes(i) || !h) return;
-    let f = p.fields.find((x) => norm(x.label) === h);
-    if (!f) {
-      f = { id: uid(), label: rows[0][i].trim(), type: 'stat' };
-      p.fields.push(f);
-      created.push(f.label);
-    }
-    fieldCols.push([i, f]);
-  });
-
-  // First import replaces the untouched sample card.
-  if (p.members.every((m) => m.sample)) p.members = [];
-
-  let added = 0, updated = 0;
-  const avatarJobs = [];
-  for (const r of rows.slice(1)) {
-    const name = (r[nameCol] || '').trim();
-    if (!name) continue;
-    let m = p.members.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
-    if (m) updated++;
-    else {
-      m = { ...blankMember(nextAccent(p.members)), name };
-      p.members.push(m);
-      added++;
-    }
-    delete m.sample;
-    if (accentCol >= 0 && isHex(r[accentCol] || '')) m.accent = r[accentCol].trim().toLowerCase();
-    for (const [i, f] of fieldCols) if (r[i] !== undefined && r[i].trim() !== '') m.values[f.id] = r[i].trim();
-    const url = avatarCol >= 0 ? (r[avatarCol] || '').trim() : '';
-    if (url) avatarJobs.push(urlToDataUrl(url).then((d) => { m.avatar = d; }).catch(() => m.name));
-  }
-  if (!p.members.length) p.members.push(blankMember());
-  if (!p.members.some((m) => m.id === p.activeId)) p.activeId = p.members[0].id;
-
-  const failed = (await Promise.all(avatarJobs)).filter((x) => typeof x === 'string');
-  changed({ members: true, inspector: true });
-  let msg = `Imported ${added} new, updated ${updated}.`;
-  if (created.length) msg += ` New fields: ${created.join(', ')}.`;
-  if (failed.length) msg += ` Couldn't load photos for: ${failed.join(', ')}.`;
-  toast(msg, { error: failed.length > 0 });
-}
-
 function saveProject() {
   const data = JSON.stringify({ ...P(), savedAt: new Date().toISOString() });
   download(new Blob([data], { type: 'application/json' }), `${slug(P().event.title)}-recap-${slug(P().event.year)}.json`);
   toast('Project saved. Keep this file as a backup, or open it on another computer.');
 }
 
-function openProject(text) {
-  try {
-    const data = JSON.parse(text);
-    if (!Array.isArray(data.members)) throw new Error('not a project file');
-    state.project = normalizeProject(data);
-    changed({ members: true, inspector: true });
-    toast(`Opened project with ${P().members.length} members.`);
-  } catch (err) {
-    toast(`Couldn't open that file (${err.message}).`, { error: true });
-  }
+function openProject(data) {
+  state.project = normalizeProject(data);
+  state.looks.clear();
+  dataChanged();
+  changed({ members: true, inspector: true });
+  toast(`Opened project with ${P().members.length} members.`);
 }
 
-async function handleFile(file) {
-  if (!file) return;
-  if (file.type.startsWith('image/')) return setPhoto(file);
-  const text = await file.text();
-  if (/\.json$/i.test(file.name) || file.type === 'application/json') return openProject(text);
-  if (/\.(csv|tsv|txt)$/i.test(file.name) || file.type.includes('csv')) return importCsv(text);
-  toast('Drop an image, a .csv, or a project .json.', { error: true });
+/**
+ * Anything dropped or picked: a photo goes on the current card, a saved
+ * project opens, and data files (CSV, TSV, Excel, JSON) open the data dialog.
+ */
+async function handleFiles(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) return;
+  if (files.every((f) => f.type.startsWith('image/'))) return setPhoto(files[0]);
+  const sources = [];
+  for (const f of files) {
+    if (f.type.startsWith('image/')) continue;
+    try {
+      const res = await readDataFile(f);
+      if (res.project) return openProject(res.project);
+      for (const t of res.tables) {
+        try {
+          sources.push(tableToSource(t.name, t.rows, P()));
+        } catch (err) {
+          toast(`Couldn’t use ${t.name}: ${err.message}.`, { error: true });
+        }
+      }
+    } catch (err) {
+      toast(`Couldn’t read ${f.name}: ${err.message}.`, { error: true });
+    }
+  }
+  if (sources.length) openDataDialog(sources);
+}
+
+// ---------------------------------------------------------- randomize --
+
+function pushLook(m) {
+  const stack = state.looks.get(m.id) || [];
+  stack.push(structuredClone({ accent: m.accent, look: m.look ?? null, seed: m.seed ?? null, accentSet: !!m.accentSet }));
+  if (stack.length > 40) stack.shift();
+  state.looks.set(m.id, stack);
+}
+
+function randomize(m, others) {
+  pushLook(m);
+  const r = randomLook(P(), m, others);
+  Object.assign(m, { accent: r.accent, look: r.look, seed: r.seed });
+  if (!m.lockAccent) m.accentSet = true; // chosen now; the data's colour won't replace it
+  delete m.sample;
+}
+
+function undoLook(m) {
+  const prev = state.looks.get(m.id)?.pop();
+  if (!prev) return false;
+  m.accent = prev.accent;
+  m.accentSet = prev.accentSet;
+  if (prev.look) m.look = prev.look; else delete m.look;
+  if (prev.seed) m.seed = prev.seed; else delete m.seed;
+  return true;
 }
 
 const actions = {
@@ -636,16 +1149,64 @@ const actions = {
     [ms[i], ms[j]] = [ms[j], ms[i]];
     changed({ members: true, inspector: true });
   },
-  'set-accent': (el) => { active().accent = el.dataset.hex; changed({ members: true, inspector: true }); },
+  'set-accent': (el) => {
+    Object.assign(active(), { accent: el.dataset.hex, accentSet: true });
+    changed({ members: true, inspector: true });
+  },
   'accent-from-photo': async () => {
     const img = await loadImage(active().avatar);
     const c = img && extractAccent(img);
     if (!c) return toast('Couldn’t find a strong colour in that photo.', { error: true });
-    active().accent = c;
+    Object.assign(active(), { accent: c, accentSet: true });
     changed({ members: true, inspector: true });
   },
+  'lock-accent': () => {
+    const m = active();
+    m.lockAccent = !m.lockAccent;
+    changed({ inspector: true });
+  },
+  randomize: () => {
+    const m = active();
+    randomize(m, P().members.filter((x) => x !== m).map((x) => x.accent));
+    changed({ members: true, inspector: true });
+  },
+  'undo-look': () => {
+    if (undoLook(active())) changed({ members: true, inspector: true });
+  },
+  'clear-look': () => {
+    const m = active();
+    pushLook(m);
+    delete m.look;
+    changed({ inspector: true });
+  },
+  'randomize-all': () => {
+    const n = P().members.length;
+    if (n > 1 && !confirm(`Give all ${n} cards a random colour and effects? Locked colours stay, and Undo works card by card.`)) return;
+    const done = [];
+    for (const m of P().members) {
+      randomize(m, done);
+      done.push(m.accent);
+    }
+    changed({ members: true, inspector: true });
+    toast(`Randomized ${plural(n, 'card')}. Use Undo on any card to step it back.`);
+  },
+  'clear-all-looks': () => {
+    if (!confirm('Put every card back on the shared style? Accent colours stay.')) return;
+    for (const m of P().members) {
+      if (!hasOwnLook(m)) continue;
+      pushLook(m);
+      delete m.look;
+    }
+    changed({ inspector: true });
+  },
   'upload-photo': async () => setPhoto(await pickFile('#file-photo')),
-  'remove-photo': () => { active().avatar = null; changed({ members: true, inspector: true }); },
+  'remove-photo': () => {
+    const m = active();
+    m.avatar = null;
+    if (m.avatarSrc) m.photoOff = true; // don't bring the data's photo straight back
+    delete m.avatarSrc;
+    changed({ members: true, inspector: true });
+  },
   'reset-photo': () => {
     Object.assign(active(), { avatarZoom: 1, avatarX: 0.5, avatarY: 0.4 });
     changed({ inspector: true });
@@ -657,6 +1218,8 @@ const actions = {
       toast('Loading photo…', { sticky: true });
       active().avatar = await urlToDataUrl(url);
       Object.assign(active(), { avatarZoom: 1, avatarX: 0.5, avatarY: 0.4 });
+      delete active().avatarSrc;
+      delete active().photoOff;
       changed({ members: true, inspector: true });
       toast('Photo added.');
     } catch (err) {
@@ -707,18 +1270,66 @@ const actions = {
     }
   },
   'export-all': exportAll,
-  'import-csv': async () => handleFile(await pickFile('#file-csv')),
+  data: async () => (hasData() ? openDataDialog() : handleFiles(await pickFiles('#file-data'))),
+  'data-add-file': async () => handleFiles(await pickFiles('#file-data')),
+  'data-remove-source': (el) => {
+    if (!state.draft) return;
+    state.draft.sources = state.draft.sources.filter((x) => x.id !== el.dataset.id);
+    renderDataDialog();
+  },
+  'close-data': closeDataDialog,
+  'commit-data': (el) => commitData(el.dataset.make === '1'),
+  'add-from-data': (el) => {
+    const person = dataIndex().byKey.get(el.dataset.key);
+    if (!person) return;
+    const m = addFromData(person);
+    P().activeId = m.id;
+    state.tab = 'member';
+    state.search = '';
+    $('#member-search').value = '';
+    changed({ members: true, inspector: true });
+    $(`.member-item[data-id="${m.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  },
+  'add-all-from-data': () => {
+    const n = peopleWithoutCards().length;
+    if (n > 25 && !confirm(`Make ${n} cards from your data?`)) return;
+    const r = makeAllCards();
+    changed({ members: true, inspector: true });
+    toast(`Made ${plural(r.added, 'card')} from your data.`);
+  },
+  'link-data': (el) => linkTo(active(), el.dataset.key),
+  'fill-from-data': () => {
+    const m = active();
+    const person = personFor(m);
+    if (!person) return;
+    syncMember(m, person, { overwrite: true });
+    changed({ members: true, inspector: true });
+    toast(`${m.name || 'Card'} now matches your data.`);
+  },
+  'use-data': (el) => {
+    const m = active();
+    const dv = personValues(personFor(m), P().fields).values[el.dataset.id];
+    if (dv === undefined) return;
+    m.values[el.dataset.id] = dv;
+    m.dataFilled = { ...(m.dataFilled || {}), [el.dataset.id]: dv };
+    changed({ members: true, inspector: true });
+  },
   'download-csv': downloadCsv,
   'save-project': saveProject,
-  'open-project': async () => handleFile(await pickFile('#file-project')),
+  'open-project': async () => handleFiles(await pickFiles('#file-project')),
   'reset-style': () => {
     if (!confirm('Reset fonts, colours and effects to the defaults?')) return;
     P().style = defaultProject().style;
     changed({ inspector: true });
   },
   'new-year': () => {
-    if (!confirm('Clear every member’s stats (keeping names, photos, fields and style)?')) return;
-    for (const m of P().members) m.values = {};
+    if (!confirm('Clear every member’s stats and the loaded data files (keeping names, photos, fields and style)?')) return;
+    for (const m of P().members) {
+      m.values = {};
+      m.dataFilled = {};
+    }
+    P().data.sources = [];
+    dataChanged();
     const y = parseInt(P().event.year, 10);
     if (y) P().event.year = String(y + 1);
     changed({ members: true, inspector: true });
@@ -727,6 +1338,8 @@ const actions = {
   'reset-project': () => {
     if (!confirm('Erase all members, photos and settings? Save a project file first if you might want them back.')) return;
     state.project = freshProject();
+    state.looks.clear();
+    dataChanged();
     changed({ members: true, inspector: true });
   },
 };
@@ -742,9 +1355,11 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable]') || dlg.open) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'r' || e.key === 'R') actions.randomize();
 });
 
 // ---------------------------------------------------- drag & drop files --
@@ -758,7 +1373,7 @@ stage.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   stage.classList.remove('dragover');
-  handleFile(e.dataTransfer.files[0]);
+  handleFiles(e.dataTransfer.files);
 });
 
 // ---------------------------------------- drag / wheel to frame the photo --
@@ -829,6 +1444,7 @@ async function boot() {
   renderMembers();
   renderInspector();
   applyAccent();
+  updateDataButton();
   scheduleRender();
   $('#save-state').textContent = saved ? 'Saved' : '';
   // Store an upgraded project right away, so migration runs once (with stable field ids).

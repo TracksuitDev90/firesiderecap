@@ -27,11 +27,11 @@
         </div>
         <div class="save-state" id="save-state" aria-live="polite"></div>
         <nav class="actions" aria-label="Project">
-          <button class="btn ghost" data-action="import-csv" title="Import member stats from a CSV / spreadsheet export">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 15v2h12v-2" /></svg>
-            <span>Import CSV</span>
+          <button class="btn ghost" data-action="data" id="data-btn" title="Load your stats (CSV, Excel or JSON). Cards fill themselves in by name">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5" rx="6" ry="2.5" /><path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" /></svg>
+            <span id="data-btn-label">Load data</span>
           </button>
-          <button class="btn ghost" data-action="download-csv" title="Download a spreadsheet with the current fields and data">
+          <button class="btn ghost" data-action="download-csv" title="Download a spreadsheet template with the current fields and data">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h9l3 3v11H4zM7 9h6M7 12h6M7 15h4" /></svg>
             <span>Spreadsheet</span>
           </button>
@@ -68,7 +68,7 @@
       <main class="stage" id="stage">
         <div class="stage-canvas" id="stage-canvas">
           <canvas id="card" width="1000" height="1440" aria-label="Recap card preview"></canvas>
-          <div class="drop-hint" id="drop-hint">Drop a photo, CSV or project file</div>
+          <div class="drop-hint" id="drop-hint">Drop a photo, data file or project</div>
         </div>
         <div class="stage-bar">
           <div class="pager">
@@ -80,7 +80,16 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
             </button>
           </div>
-          <p class="hint" id="stage-hint">Drag the photo to reposition · scroll to zoom</p>
+          <p class="hint" id="stage-hint">Drag photo to move · scroll to zoom</p>
+          <div class="look-tools">
+            <button class="icon-btn" data-action="undo-look" id="undo-look" title="Back to the previous look" aria-label="Undo randomize" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 4 8l3.5 3.5" /><path d="M4.5 8H12a4.5 4.5 0 0 1 0 9H9" /></svg>
+            </button>
+            <button class="btn" data-action="randomize" title="Random colour and effects for this card (R)">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3.2" /><circle cx="7.2" cy="7.2" r=".85" fill="currentColor" /><circle cx="10" cy="10" r=".85" fill="currentColor" /><circle cx="12.8" cy="12.8" r=".85" fill="currentColor" /></svg>
+              <span>Randomize</span>
+            </button>
+          </div>
           <button class="btn primary" data-action="download">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 17h12" /></svg>
             <span>Download card</span>
@@ -99,10 +108,11 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <dialog class="modal" id="data-dialog" aria-labelledby="data-title"></dialog>
 
     <input type="file" id="file-photo" accept="image/*" hidden />
     <input type="file" id="file-emoji" accept="image/*" hidden />
-    <input type="file" id="file-csv" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden />
+    <input type="file" id="file-data" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden />
     <input type="file" id="file-project" accept=".json,application/json" hidden />
 
     <script type="module" src="src/main.js"></script>

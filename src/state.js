@@ -1,5 +1,8 @@
 // Project data model + defaults. A "project" is one year's recap: the event
-// details, shared style, the field schema, and every member's values.
+// details, shared style, the field schema, every member's values, and the
+// stats files the cards fill from (see data.js).
+
+import { emptyData, normalizeData } from './data.js';
 
 export const FIELD_TYPES = {
   stat: {
@@ -56,6 +59,23 @@ export const IMAGE_STYLES = {
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
+
+/**
+ * Style settings a card can override for itself (member.look), e.g. from
+ * Randomize. Everything else (fonts, name size, base colours) stays shared so
+ * the set still reads as one series.
+ */
+export const CARD_STYLE_KEYS = ['imageStyle', 'imageStrength', 'grain', 'aura', 'glow', 'glass', 'ticket'];
+
+/** The shared style with this card's own look on top. */
+export function cardStyle(project, member) {
+  const st = { ...project.style };
+  const own = member?.look;
+  if (own) for (const k of CARD_STYLE_KEYS) if (own[k] !== undefined && own[k] !== null && own[k] !== '') st[k] = own[k];
+  return st;
+}
+
+export const hasOwnLook = (member) => !!member?.look && CARD_STYLE_KEYS.some((k) => member.look[k] !== undefined);
 
 export const PROJECT_VERSION = 2;
 
@@ -120,6 +140,7 @@ export function defaultProject() {
     fields,
     members: [member],
     activeId: member.id,
+    data: emptyData(),
   };
 }
 
@@ -156,6 +177,7 @@ export function normalizeProject(p) {
     style: { ...d.style, ...(p.style || {}) },
     fields: Array.isArray(p.fields) ? p.fields.filter((f) => f && f.id && FIELD_TYPES[f.type]) : d.fields,
     members: p.members.map((m) => ({ ...blankMember(), ...m, values: { ...(m.values || {}) } })),
+    data: normalizeData(p.data),
   };
   if (!out.members.length) out.members = [blankMember()];
   if (!out.members.some((m) => m.id === out.activeId)) out.activeId = out.members[0].id;
