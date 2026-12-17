@@ -122,6 +122,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
   color: var(--ink-2);
 }
 .panel-head .count { color: var(--muted); margin-left: 4px; }
+.panel-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+.start-fresh { color: var(--ink-2); gap: 6px; }
+.start-fresh svg { width: 14px; height: 14px; }
+.start-fresh:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
 
 .search {
   display: flex;

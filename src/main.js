@@ -910,6 +910,17 @@ const actions = {
     changed({ members: true, inspector: true });
     toast('Fresh year. Happy recapping!');
   },
+  'start-fresh': () => {
+    const ok = confirm(`Start fresh?\n\nThis deletes every card, photo, stat and field, and puts back one card for each of the ${ROSTER.length} people on the list with their voice hours and the default fields.\n\nYour Style settings (title, year, fonts, colours) are kept. Use Save first if you might want the old cards back.`);
+    if (!ok) return;
+    const fresh = defaultProject();
+    state.project = { ...fresh, event: P().event, style: P().style };
+    state.search = '';
+    $('#member-search').value = '';
+    state.tab = 'member';
+    changed({ members: true, inspector: true });
+    toast(`Fresh start: ${ROSTER.length} cards with their voice hours. Import your CSV to fill in the rest.`, { duration: 6000 });
+  },
   'reset-project': () => {
     if (!confirm(`Start over with the ${ROSTER.length} members on the list and the default fields? Photos, stats and settings are erased. Save a project file first if you might want them back.`)) return;
     state.project = freshProject();
