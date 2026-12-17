@@ -2,6 +2,7 @@ import { drawCard, stubFields, CARD_W, CARD_H } from './render.js';
 import {
   FIELD_TYPES, ACCENTS, DISPLAY_FONTS, IMAGE_STYLES,
   defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, PROJECT_VERSION,
+  ROSTER, labelKey, fieldForHeader,
 } from './state.js';
 import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from './assets.js';
 import { extractAccent, onColor } from './color.js';
@@ -117,13 +118,14 @@ function changed({ members = false, inspector = false } = {}) {
 // ------------------------------------------------------------- toast --
 
 let toastTimer = 0;
-function toast(msg, { error = false, sticky = false, progress = null } = {}) {
+function toast(msg, { error = false, sticky = false, progress = null, duration = 0 } = {}) {
   const el = $('#toast');
   el.className = `toast show${error ? ' error' : ''}`;
   el.innerHTML = `${esc(msg)}${progress !== null ? `<div class="progress"><i style="width:${Math.round(progress * 100)}%"></i></div>` : ''}`;
   clearTimeout(toastTimer);
-  if (!sticky) toastTimer = setTimeout(() => el.classList.remove('show'), error ? 6000 : 3200);
+  if (!sticky) toastTimer = setTimeout(() => el.classList.remove('show'), duration || (error ? 6000 : 3200));
 }
+$('#toast').addEventListener('click', () => $('#toast').classList.remove('show'));
 
 // ------------------------------------------------------ member list --
 
@@ -501,19 +503,17 @@ async function exportAll() {
 }
 
 const HEADER_ALIASES = {
-  name: ['name', 'username', 'user', 'member', 'display name', 'displayname'],
+  name: ['name', 'username', 'user name', 'user', 'member', 'member name', 'display name', 'displayname',
+    'nickname', 'nick', 'discord name'],
   accent: ['accent', 'color', 'colour', 'accent color', 'accent colour'],
-  avatar: ['avatar', 'avatar url', 'avatar_url', 'pfp', 'photo', 'image', 'profile picture'],
+  avatar: ['avatar', 'avatar url', 'pfp', 'photo', 'image', 'profile picture'],
 };
-const norm = (s) => String(s || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
 
-// Earlier names of the stub slots, so older spreadsheets still land in the right field.
-const FIELD_ALIASES = {
-  'most active during': ['most active'],
-  'longest streak': ['streak', 'to be decided'],
-};
-const fieldForHeader = (fields, h) =>
-  fields.find((f) => norm(f.label) === h) || fields.find((f) => FIELD_ALIASES[norm(f.label)]?.includes(h));
+/** A short, readable list: "a, b, c and 4 more". */
+function listOf(items, max = 6) {
+  if (items.length <= max) return items.join(', ');
+  return `${items.slice(0, max).join(', ')} and ${items.length - max} more`;
+}
 
 function downloadCsv() {
   const fields = P().fields;
@@ -526,60 +526,80 @@ function downloadCsv() {
   toast('Spreadsheet downloaded. Fill it in, then use Import CSV.');
 }
 
+/**
+ * Fill in the existing cards from a spreadsheet. Only columns that match a field
+ * on the card are used (by label, or a known other name like "Total messages"),
+ * and only rows that match a card by name. Everyone and everything else in the
+ * spreadsheet is skipped: importing never adds cards or fields.
+ */
 async function importCsv(text) {
   const rows = parseCsv(text);
   if (rows.length < 2) return toast('That CSV has no data rows.', { error: true });
-  const headers = rows[0].map(norm);
-  const col = (key) => headers.findIndex((h) => HEADER_ALIASES[key].includes(h));
-  const nameCol = col('name') >= 0 ? col('name') : 0;
-  const accentCol = col('accent');
-  const avatarCol = col('avatar');
   const p = P();
+  const headers = rows[0].map(labelKey);
+  const data = rows.slice(1);
+  const cols = (key) => headers.flatMap((h, i) => (HEADER_ALIASES[key].includes(h) ? [i] : []));
 
-  // Map remaining columns to fields (creating any that don't exist yet).
-  const created = [];
+  // With a username and a display name column, use whichever names more of the cards.
+  const cardNames = new Set(p.members.map((m) => nameKey(m.name)));
+  const nameCandidates = cols('name').length ? cols('name') : [0];
+  const hits = (i) => data.filter((r) => cardNames.has(nameKey(r[i]))).length;
+  const nameCol = nameCandidates.reduce((best, i) => (hits(i) > hits(best) ? i : best));
+  const accentCol = cols('accent')[0] ?? -1;
+  const avatarCol = cols('avatar')[0] ?? -1;
+  const skipCols = new Set([...cols('name'), accentCol, avatarCol]);
+
+  // Columns → fields. A column named exactly like a field wins over another name for it,
+  // and each field is filled from one column at most.
   const fieldCols = [];
-  headers.forEach((h, i) => {
-    if ([nameCol, accentCol, avatarCol].includes(i) || !h) return;
-    let f = fieldForHeader(p.fields, h);
-    if (!f) {
-      f = { id: uid(), label: rows[0][i].trim(), type: 'stat' };
-      p.fields.push(f);
-      created.push(f.label);
-    }
-    fieldCols.push([i, f]);
-  });
-
-  // First import replaces the untouched sample card.
-  if (p.members.every((m) => m.sample)) p.members = [];
-
-  let added = 0, updated = 0;
-  const avatarJobs = [];
-  for (const r of rows.slice(1)) {
-    const name = (r[nameCol] || '').trim();
-    if (!name) continue;
-    let m = p.members.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
-    if (m) updated++;
-    else {
-      m = { ...blankMember(nextAccent(p.members)), name };
-      p.members.push(m);
-      added++;
-    }
-    delete m.sample;
-    if (accentCol >= 0 && isHex(r[accentCol] || '')) m.accent = r[accentCol].trim().toLowerCase();
-    for (const [i, f] of fieldCols) if (r[i] !== undefined && r[i].trim() !== '') m.values[f.id] = r[i].trim();
-    const url = avatarCol >= 0 ? (r[avatarCol] || '').trim() : '';
-    if (url) avatarJobs.push(urlToDataUrl(url).then((d) => { m.avatar = d; }).catch(() => m.name));
+  const taken = new Set();
+  const ignored = [];
+  const byExact = (i) => p.fields.find((f) => labelKey(f.label) === headers[i]);
+  const order = headers.map((_, i) => i).filter((i) => headers[i] && !skipCols.has(i));
+  for (const i of [...order.filter(byExact), ...order.filter((i) => !byExact(i))]) {
+    const f = fieldForHeader(p.fields, headers[i]);
+    if (f && !taken.has(f.id)) {
+      taken.add(f.id);
+      fieldCols.push([i, f]);
+    } else ignored.push(rows[0][i].trim());
   }
-  if (!p.members.length) p.members.push(blankMember());
-  if (!p.members.some((m) => m.id === p.activeId)) p.activeId = p.members[0].id;
+  if (!fieldCols.length) {
+    return toast(`None of the CSV's columns match a field on the cards (${listOf(p.fields.map((f) => f.label), 8)}).`, { error: true });
+  }
+
+  // Rows → cards: exact names first, then close ones ("safoof99", a typo) for cards still without a row.
+  const entries = data.map((r) => ({ r, name: (r[nameCol] || '').trim() })).filter((e) => e.name);
+  const matches = matchRows(entries, p.members);
+  let filled = 0;
+  const close = [];
+  const avatarJobs = [];
+  entries.forEach((e, n) => {
+    const m = p.members.find((x) => x.id === matches[n].memberId);
+    if (!m) return;
+    filled++;
+    if (matches[n].score < 1) close.push(`${e.name} → ${m.name}`);
+    delete m.sample;
+    if (accentCol >= 0 && isHex(e.r[accentCol] || '')) m.accent = e.r[accentCol].trim().toLowerCase();
+    for (const [i, f] of fieldCols) if (e.r[i] !== undefined && e.r[i].trim() !== '') m.values[f.id] = e.r[i].trim();
+    const url = avatarCol >= 0 ? (e.r[avatarCol] || '').trim() : '';
+    if (url) avatarJobs.push(urlToDataUrl(url).then((d) => { m.avatar = d; }).catch(() => m.name));
+  });
+  const matched = new Set(matches.map((x) => x.memberId));
+  const noRow = p.members.filter((m) => !matched.has(m.id)).map((m) => m.name);
+  const skipped = entries.length - filled;
 
   const failed = (await Promise.all(avatarJobs)).filter((x) => typeof x === 'string');
   changed({ members: true, inspector: true });
-  let msg = `Imported ${added} new, updated ${updated}.`;
-  if (created.length) msg += ` New fields: ${created.join(', ')}.`;
-  if (failed.length) msg += ` Couldn't load photos for: ${failed.join(', ')}.`;
-  toast(msg, { error: failed.length > 0 });
+  const used = p.fields.filter((f) => taken.has(f.id)).map((f) => f.label);
+  const lines = [`Filled in ${filled} of ${p.members.length} cards: ${listOf(used, 8)}.`];
+  if (close.length) lines.push(`Close names, worth a check: ${listOf(close)}.`);
+  if (noRow.length) lines.push(`No row for: ${listOf(noRow)}.`);
+  const left = [];
+  if (skipped) left.push(`${skipped} ${skipped === 1 ? 'person' : 'people'} without a card`);
+  if (ignored.length) left.push(`${ignored.length} other column${ignored.length === 1 ? '' : 's'} (${listOf(ignored, 4)})`);
+  if (left.length) lines.push(`Skipped ${left.join(' and ')}.`);
+  if (failed.length) lines.push(`Couldn't load photos for: ${listOf(failed)}.`);
+  toast(lines.join('\n'), { error: failed.length > 0, duration: lines.length > 1 ? 15000 : 0 });
 }
 
 function saveProject() {
@@ -891,7 +911,7 @@ const actions = {
     toast('Fresh year. Happy recapping!');
   },
   'reset-project': () => {
-    if (!confirm('Erase all members, photos and settings? Save a project file first if you might want them back.')) return;
+    if (!confirm(`Start over with the ${ROSTER.length} members on the list and the default fields? Photos, stats and settings are erased. Save a project file first if you might want them back.`)) return;
     state.project = freshProject();
     changed({ members: true, inspector: true });
   },
@@ -983,14 +1003,15 @@ canvas.addEventListener('wheel', (e) => {
 // --------------------------------------------------------------- boot --
 
 function freshProject() {
-  const p = defaultProject();
-  p.members[0].sample = true;
-  return p;
+  return defaultProject();
 }
 
 async function boot() {
   const saved = await storage.load('project');
   state.project = saved ? normalizeProject(saved) : freshProject();
+  if (saved && (Number(saved.version) || 1) < 4) {
+    toast(`Cleaned up: one card each for the ${ROSTER.length} people on the list, with only the default fields and their voice hours.\nImport your CSV again to fill in the rest of their stats.`, { duration: 15000 });
+  }
   await ensureFonts();
   renderMembers();
   renderInspector();
