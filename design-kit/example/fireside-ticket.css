@@ -118,7 +118,7 @@
 
 .fs-label {
   display: block;
-  font: 600 calc(16.5 * var(--u)) / 1 var(--fs-font-ui);
+  font: 700 calc(16.5 * var(--u)) / 1 var(--fs-font-ui);
   letter-spacing: var(--fs-label-tracking);
   text-transform: uppercase;
   color: var(--fs-muted);
@@ -219,16 +219,29 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: calc(var(--fs-space-stat-col) * var(--u));
 }
+/* Each slot is as wide as its label, and its value is centred under the label.
+   Values take no width of their own, so one wider than its label spills evenly
+   to both sides instead of pushing the label over. */
+.fs-stub > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+}
+.fs-stub .fs-label { align-self: stretch; }
+.fs-stub__value,
+.fs-stub__sub {
+  display: flex;
+  justify-content: center;
+  width: 0;
+  white-space: nowrap;
+}
 .fs-stub__value {
-  display: block;
   font: 800 calc(var(--fs-stub-size) * var(--u)) / 0.74 var(--fs-font-display);
   letter-spacing: -0.03em;
   color: var(--fs-accent);
-  margin-left: -0.03em;
-  white-space: nowrap;
 }
 .fs-stub__sub {
-  display: block;
   font: italic 400 calc(var(--fs-stub-sub-size) * var(--u)) / 1 var(--fs-font-serif);
   color: color-mix(in srgb, var(--fs-ink) 86%, transparent);
   margin-top: calc(13 * var(--u));

@@ -133,11 +133,11 @@ async function renderKit() {
   // Sample cards, exactly as the studio exports them.
   const sample = S.defaultProject();
   const ids = Object.fromEntries(sample.fields.map((f) => [f.label, f.id]));
-  const labels = ['This year your vibes were', 'Messages sent', 'Voice hours', 'Level rank', 'Most mentioned', 'Top emoji', 'Most active'];
+  const labels = ['This year your vibes were', 'Messages sent', 'Voice hours', 'Level rank', 'Most mentioned', 'Top emoji', 'Most active during', 'Longest streak'];
   const people = [
-    { id: 'anette-a2', name: 'Anette', accent: '#ff4d1f', v: ['aurora’s mom, monster fueled top ramen champion', '20408', '107', '#30', 'Cody (143), Devon (77), Safoof (47)', '😭', 'October / Fridays'] },
-    { id: 'cody-c7', name: 'Cody', accent: '#c6f432', v: ['certified night owl', '15230', '88', '#12', 'Anette (143), Devon (40)', '🔥', 'December / Saturdays'] },
-    { id: 'devon-d4', name: 'Devon', accent: '#9d5cff', v: ['voice chat landlord', '9001', '212', '#4', 'Cody (77), Safoof (12)', '💀', 'March / Sundays'] },
+    { id: 'anette-a2', name: 'Anette', accent: '#ff4d1f', v: ['aurora’s mom, monster fueled top ramen champion', '20408', '107', '#30', 'Cody (143), Devon (77), Safoof (47)', '😭', 'October / Fridays', '42 days'] },
+    { id: 'cody-c7', name: 'Cody', accent: '#c6f432', v: ['certified night owl', '15230', '88', '#12', 'Anette (143), Devon (40)', '🔥', 'December / Saturdays', '211 days'] },
+    { id: 'devon-d4', name: 'Devon', accent: '#9d5cff', v: ['voice chat landlord', '9001', '212', '#4', 'Cody (77), Safoof (12)', '💀', 'March / Sundays', '19 days'] },
   ];
   const cards = [];
   for (const who of people) {
@@ -205,14 +205,14 @@ function tokensJson(k) {
       name: { $type: 'typography', $value: { fontFamily: '{font.display.unbounded}', fontSize: `${G.nameSize}px`, lineHeight: 0.98, letterSpacing: '-0.035em' }, $description: 'Member name, accent colour. Shrinks to fit; long names wrap to two lines' },
       title: { $type: 'typography', $value: { fontFamily: 'Unbounded', fontWeight: 800, fontSize: '28px', letterSpacing: '-0.015em', textTransform: 'uppercase' }, $description: 'Event title, top left' },
       subtitle: { $type: 'typography', $value: { fontFamily: 'Instrument Serif', fontStyle: 'italic', fontSize: '34px' }, $description: 'e.g. “Recap 2026”, ink at 78%' },
-      label: { $type: 'typography', $value: { fontFamily: 'Inter Tight', fontWeight: 600, fontSize: '16.5px', letterSpacing: '0.16em', textTransform: 'uppercase' }, $description: 'Every label, muted colour' },
+      label: { $type: 'typography', $value: { fontFamily: 'Inter Tight', fontWeight: 700, fontSize: '16.5px', letterSpacing: '0.16em', textTransform: 'uppercase' }, $description: 'Every label, muted colour' },
       quote: { $type: 'typography', $value: { fontFamily: 'Instrument Serif', fontStyle: 'italic', fontSize: '48px', lineHeight: 1.1, letterSpacing: '-0.005em' }, $description: 'Max 3 lines, balanced rag' },
       statLarge: { $type: 'typography', $value: { fontFamily: '{font.display.unbounded}', fontSize: '98px', letterSpacing: '-0.03em' }, $description: 'Stats in rows of 1–2. Every stat on a card shares one size' },
       statSmall: { $type: 'typography', $value: { fontFamily: '{font.display.unbounded}', fontSize: '78px', letterSpacing: '-0.03em' }, $description: 'Stats in rows of 3' },
       listName: { $type: 'typography', $value: { fontFamily: 'Inter Tight', fontWeight: 600, fontSize: '35px', lineHeight: 1.4, letterSpacing: '-0.015em' } },
       listCount: { $type: 'typography', $value: { fontFamily: 'JetBrains Mono', fontWeight: 500, fontSize: '18px' }, $description: 'Superscript count after a name, accent colour' },
-      stubValue: { $type: 'typography', $value: { fontFamily: '{font.display.unbounded}', fontSize: '40px', letterSpacing: '-0.03em' }, $description: 'Stub big line, accent colour' },
-      stubSub: { $type: 'typography', $value: { fontFamily: 'Instrument Serif', fontStyle: 'italic', fontSize: '32px' }, $description: 'Stub small line, ink at 86%' },
+      stubValue: { $type: 'typography', $value: { fontFamily: '{font.display.unbounded}', fontSize: '40px', letterSpacing: '-0.03em' }, $description: 'Stub big line, accent colour, centred under its label' },
+      stubSub: { $type: 'typography', $value: { fontFamily: 'Instrument Serif', fontStyle: 'italic', fontSize: '32px' }, $description: 'Stub small line, ink at 86%, centred under its label' },
       finePrint: { $type: 'typography', $value: { fontFamily: 'Inter Tight', fontWeight: 400, fontSize: '17px', lineHeight: '25px' }, $description: 'Ink at 50%, max 2 lines' },
     },
     size: {

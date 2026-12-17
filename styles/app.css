@@ -453,6 +453,120 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 
 .danger-zone { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* ------------------------------------------------------------ dialog -- */
+
+.dialog {
+  width: min(920px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
+}
+.dialog::backdrop { background: rgba(6, 6, 8, 0.72); backdrop-filter: blur(3px); }
+.dialog-card { display: flex; flex-direction: column; max-height: calc(100dvh - 50px); }
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 14px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-head h2 { margin: 0 0 4px; font: 800 15px/1.2 'Unbounded', var(--ui); letter-spacing: -0.02em; }
+.dialog-head p { margin: 0; color: var(--muted); font-size: 13px; max-width: 60ch; }
+.dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  min-height: 0;
+  flex: 1;
+}
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px 16px 24px;
+  border-top: 1px solid var(--line);
+}
+.dialog-foot .hint { text-align: left; margin-right: auto; }
+.dialog-foot .hint b { color: #ffc35a; font-weight: 600; }
+
+.paste-input { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px 24px; border-right: 1px solid var(--line); min-height: 0; }
+.paste-input .field { margin: 0; }
+.paste-input .field:first-child { flex: 1; display: flex; flex-direction: column; }
+.paste-input textarea {
+  flex: 1;
+  min-height: 240px;
+  font: 500 13px/1.7 var(--mono);
+  white-space: pre;
+  resize: none;
+}
+.paste-options { display: grid; gap: 10px; }
+
+.paste-results { display: flex; flex-direction: column; min-height: 0; padding: 18px 20px 20px; }
+.paste-summary { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+.paste-summary span { color: var(--muted); }
+.paste-summary b { color: var(--ink); font-weight: 700; }
+.paste-summary b.warn { color: #ffc35a; }
+.paste-summary b.bad { color: var(--danger); }
+.paste-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 120px;
+  max-height: 46vh;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.paste-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.paste-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.paste-who strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paste-who em {
+  flex: none;
+  font: 600 10px/1 var(--ui);
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.paste-row select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  font-size: 13px;
+  min-width: 0;
+}
+.paste-value { font: 500 13px var(--mono); text-align: right; color: var(--ink); white-space: nowrap; }
+.paste-row.is-check { border-color: color-mix(in srgb, #ffc35a 45%, transparent); }
+.paste-row.is-check em { color: #ffc35a; }
+.paste-row.is-none { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.paste-row.is-none em { color: var(--danger); }
+.paste-row.is-new em { color: var(--accent); }
+.paste-row.is-skip, .paste-row.is-none { opacity: 0.85; }
+.paste-row.is-skip em { color: var(--muted); }
+.paste-row.is-skip .paste-value, .paste-row.is-none .paste-value { color: var(--muted); text-decoration: line-through; }
+.paste-missing { margin: 12px 0 0; }
+.paste-missing:empty { display: none; }
+
 /* ------------------------------------------------------------- toast -- */
 
 .toast {
@@ -507,4 +621,12 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
   .member-item[aria-selected='true']::before { display: none; }
   .inspector { border: 0; border-top: 1px solid var(--line); }
   .inspector-body { overflow: visible; padding: 6px 16px 40px; }
+  .dialog-card { max-height: none; }
+  .dialog-body { grid-template-columns: minmax(0, 1fr); }
+  .paste-input { border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; }
+  .paste-input textarea { min-height: 160px; }
+  .paste-results { padding: 16px; }
+  .paste-rows { max-height: none; }
+  .dialog-foot { flex-wrap: wrap; padding: 12px 16px 16px; }
+  .dialog-foot .hint { flex-basis: 100%; }
 }

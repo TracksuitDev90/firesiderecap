@@ -68,7 +68,7 @@
         text-shadow: -2.3px -1px 7.6px color-mix(in srgb, #feff48 53%, transparent), 2.3px 1.3px 7.6px color-mix(in srgb, #ff1fd8 50%, transparent); }
       .sp-title { font: 800 28px/1 var(--fs-font-display); letter-spacing: -0.015em; text-transform: uppercase; }
       .sp-subtitle { font: italic 400 34px/1 var(--fs-font-serif); color: color-mix(in srgb, var(--fs-ink) 78%, transparent); }
-      .sp-label { font: 600 16.5px/1 var(--fs-font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--fs-muted); }
+      .sp-label { font: 700 16.5px/1 var(--fs-font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--fs-muted); }
       .sp-quote { font: italic 400 48px/1.1 var(--fs-font-serif); letter-spacing: -0.005em; }
       .sp-stat { font: 800 98px/0.9 var(--fs-font-display); letter-spacing: -0.03em; color: var(--fs-vermilion); }
       .sp-list { font: 600 35px/1.4 var(--fs-font-ui); letter-spacing: -0.015em; }
@@ -164,11 +164,11 @@
         <div class="specimen"><div class="spec"><b>Name</b>Unbounded 800 · 132 · −3.5% · 0.98<br />accent + aura</div><div class="sp-name">Anette</div></div>
         <div class="specimen"><div class="spec"><b>Event title</b>Unbounded 800 · 28 · −1.5% · caps</div><div class="sp-title">Fireside</div></div>
         <div class="specimen"><div class="spec"><b>Subtitle</b>Instrument Serif italic · 34<br />ink 78%</div><div class="sp-subtitle">Recap 2026</div></div>
-        <div class="specimen"><div class="spec"><b>Label</b>Inter Tight 600 · 16.5 · +16% · caps<br />muted</div><div class="sp-label">This year your vibes were</div></div>
+        <div class="specimen"><div class="spec"><b>Label</b>Inter Tight 700 · 16.5 · +16% · caps<br />muted</div><div class="sp-label">This year your vibes were</div></div>
         <div class="specimen"><div class="spec"><b>Quote</b>Instrument Serif italic · 48 · 1.1<br />curly quotes, balanced lines</div><div class="sp-quote">“aurora’s mom, monster fueled top ramen champion”</div></div>
         <div class="specimen"><div class="spec"><b>Stat</b>Unbounded 800 · 98 (78 in rows of 3) · −3%<br />one size per card</div><div class="sp-stat">20,408</div></div>
         <div class="specimen"><div class="spec"><b>Ranked list</b>Inter Tight 600 · 35 · −1.5%<br />count: JetBrains Mono 500 · 18 · accent</div><div class="sp-list">Cody<sup>143</sup>&nbsp;&nbsp;&nbsp; Devon<sup>77</sup></div></div>
-        <div class="specimen"><div class="spec"><b>Stub value</b>Unbounded 800 · 40, accent<br />Instrument Serif italic · 32, ink 86%</div><div><span class="sp-stub">October</span><span class="sp-sub">Fridays</span></div></div>
+        <div class="specimen"><div class="spec"><b>Stub value</b>Unbounded 800 · 40, accent<br />Instrument Serif italic · 32, ink 86%<br />centred under its label</div><div><span class="sp-stub">October</span><span class="sp-sub">Fridays</span></div></div>
         <div class="specimen"><div class="spec"><b>Fine print</b>Inter Tight 400 · 17 / 25<br />ink 50%, max 2 lines</div><div class="sp-fine">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Anette.</div></div>
         <div class="grid fonts">
           <div class="card"><div class="display">Aa 123</div><div class="meta"><b>Unbounded</b>800 · display · SIL OFL</div></div>
@@ -194,7 +194,7 @@
               <dt>padding 68</dt><dd>Left and right. Content width 864.</dd>
               <dt>notches r30</dt><dd>Half-circle bites on both sides, centred on the perforation.</dd>
               <dt>y 1120</dt><dd>Perforation: dots 4 px, 13 px apart, ink 42%.</dd>
-              <dt>stub 320</dt><dd>Three columns, 40 apart. Labels at y 1174. Fine print along the foot.</dd>
+              <dt>stub 320</dt><dd>Three columns, 40 apart: top emoji, most active during, longest streak. Labels at y 1174, each value centred under its label. Fine print along the foot.</dd>
               <dt>scallops r6</dt><dd>Along the bottom edge, about 24 px apart.</dd>
               <dt>tile 112</dt><dd>Glass emoji tile, a superellipse (n = 4.6). The emoji is 58% of the tile.</dd>
             </dl>
@@ -257,8 +257,8 @@
             </div>
             <section class="fs-stub">
               <div><span class="fs-label">Top emoji</span><div class="fs-tile"><img class="fs-tile__glass" src="tiles/tile-vermilion.png" alt="" /><img class="fs-tile__emoji" src="example/emoji/1f62d.svg" alt="😭" /></div></div>
-              <div><span class="fs-label">Most active</span><span class="fs-stub__value">October</span><span class="fs-stub__sub">Fridays</span></div>
-              <div><span class="fs-label">To be decided</span><span class="fs-stub__empty"></span></div>
+              <div><span class="fs-label">Most active during</span><span class="fs-stub__value">October</span><span class="fs-stub__sub">Fridays</span></div>
+              <div><span class="fs-label">Longest streak</span><span class="fs-stub__value">42 days</span></div>
             </section>
             <p class="fs-fineprint">Good for one (1) more year by the fire. Non-transferable, non-refundable, deeply appreciated. Thank you for being here, Anette.</p>
             <div class="fs-layer fs-edge"></div>

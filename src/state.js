@@ -57,16 +57,19 @@ export const IMAGE_STYLES = {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 
-/** The three ticket-stub slots, left to right. The third is a placeholder until its stat is chosen. */
+/** The three ticket-stub slots every card shares, left to right. */
 function stubDefaults() {
   return [
     { id: uid(), label: 'Top emoji', type: 'emoji', stub: true },
-    { id: uid(), label: 'Most active', type: 'stat', stub: true, hint: 'October / Fridays' },
-    { id: uid(), label: 'To be decided', type: 'stat', stub: true },
+    { id: uid(), label: 'Most active during', type: 'stat', stub: true, hint: 'October / Fridays' },
+    { id: uid(), label: 'Longest streak', type: 'stat', stub: true, hint: '42 days' },
   ];
 }
+
+/** Stub labels from earlier versions, and what they're called now. */
+const RENAMED_STUB = { 'most active': 'Most active during', 'to be decided': 'Longest streak' };
 
 export function defaultProject() {
   const fields = [
@@ -77,7 +80,7 @@ export function defaultProject() {
     { id: uid(), label: 'Most mentioned', type: 'list' },
     ...stubDefaults(),
   ];
-  const [vibes, msgs, voice, rank, mentions, emoji, active] = fields.map((f) => f.id);
+  const [vibes, msgs, voice, rank, mentions, emoji, active, streak] = fields.map((f) => f.id);
   const member = {
     ...blankMember(),
     name: 'Anette',
@@ -90,6 +93,7 @@ export function defaultProject() {
       [mentions]: 'Cody (143), Devon (77), Safoof (47)',
       [emoji]: '😭',
       [active]: 'October / Fridays',
+      [streak]: '42 days',
     },
   };
   return {
@@ -172,6 +176,17 @@ export function normalizeProject(p) {
       if (taken.has(f.label.toLowerCase())) continue;
       out.fields.push(f);
     }
+  }
+  // v2 → v3: the stub's text slots got their final names. Values stay put (same field ids).
+  if ((Number(p.version) || 1) < 3) {
+    const defaults = Object.fromEntries(stubDefaults().map((f) => [f.label, f]));
+    const taken = new Set(out.fields.map((f) => String(f.label).trim().toLowerCase()));
+    out.fields = out.fields.map((f) => {
+      const to = f.stub && RENAMED_STUB[String(f.label).trim().toLowerCase()];
+      if (!to || taken.has(to.toLowerCase())) return f;
+      taken.add(to.toLowerCase());
+      return { ...f, label: to, hint: defaults[to].hint };
+    });
   }
   out.version = PROJECT_VERSION;
   // Retired settings: the serial number and JPEG export (cards are transparent PNGs now).
