@@ -7,6 +7,7 @@ import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from 
 import { extractAccent, onColor } from './color.js';
 import { parseCsv, toCsv } from './csv.js';
 import { makeZip } from './zip.js';
+import { parseList as parsePasted, matchRows, nameKey, valueText } from './paste.js';
 import * as storage from './storage.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -506,6 +507,14 @@ const HEADER_ALIASES = {
 };
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
 
+// Earlier names of the stub slots, so older spreadsheets still land in the right field.
+const FIELD_ALIASES = {
+  'most active during': ['most active'],
+  'longest streak': ['streak', 'to be decided'],
+};
+const fieldForHeader = (fields, h) =>
+  fields.find((f) => norm(f.label) === h) || fields.find((f) => FIELD_ALIASES[norm(f.label)]?.includes(h));
+
 function downloadCsv() {
   const fields = P().fields;
   const rows = [['name', 'accent', 'avatar_url', ...fields.map((f) => f.label)]];
@@ -532,7 +541,7 @@ async function importCsv(text) {
   const fieldCols = [];
   headers.forEach((h, i) => {
     if ([nameCol, accentCol, avatarCol].includes(i) || !h) return;
-    let f = p.fields.find((x) => norm(x.label) === h);
+    let f = fieldForHeader(p.fields, h);
     if (!f) {
       f = { id: uid(), label: rows[0][i].trim(), type: 'stat' };
       p.fields.push(f);
@@ -599,6 +608,162 @@ async function handleFile(file) {
   if (/\.(csv|tsv|txt)$/i.test(file.name) || file.type.includes('csv')) return importCsv(text);
   toast('Drop an image, a .csv, or a project .json.', { error: true });
 }
+
+// -------------------------------------------------- paste voice hours --
+// A list like "Anette 107" per line. Each line is matched to a card by name;
+// anything uncertain is flagged so it can be checked before filling in.
+
+const paste = { rows: [], picks: [], overrides: new Map() };
+const pasteDialog = $('#paste-dialog');
+const isVoiceField = (f) => /voice/i.test(f.label);
+
+/** Stable key for a pasted line's manual choice: its name, plus which repeat of that name it is. */
+function pasteKeys(rows) {
+  const seen = new Map();
+  return rows.map((r) => {
+    const k = nameKey(r.name) || r.name;
+    const n = (seen.get(k) || 0) + 1;
+    seen.set(k, n);
+    return `${k}#${n}`;
+  });
+}
+
+function pasteField() {
+  return P().fields.find((f) => f.id === $('#paste-field').value) || null;
+}
+
+function openPaste() {
+  const fields = P().fields.filter((f) => f.type === 'stat');
+  const voice = fields.find(isVoiceField);
+  $('#paste-field').innerHTML =
+    (voice ? '' : '<option value="new">Voice hours (new field)</option>') +
+    fields.map((f) => `<option value="${f.id}" ${f === voice ? 'selected' : ''}>${esc(f.label)}</option>`).join('');
+  paste.overrides.clear();
+  updatePaste();
+  pasteDialog.returnValue = '';
+  pasteDialog.showModal();
+  $('#paste-text').focus();
+}
+
+function updatePaste() {
+  const { rows, skipped } = parsePasted($('#paste-text').value);
+  const members = P().members;
+  const keys = pasteKeys(rows);
+
+  // Choices made in the dialog win; everything else is matched automatically
+  // against the cards nobody has been picked for yet.
+  const manual = keys.map((k) => paste.overrides.get(k));
+  const claimed = new Set(manual.filter((t) => t && t !== 'skip' && t !== 'new'));
+  const free = rows.map((_, i) => i).filter((i) => manual[i] === undefined);
+  const auto = matchRows(free.map((i) => rows[i]), members.filter((m) => !claimed.has(m.id)));
+  const picks = rows.map((_, i) => ({ target: manual[i], manual: true, score: 1 }));
+  free.forEach((i, n) => { picks[i] = { target: auto[n].memberId || 'skip', manual: false, score: auto[n].score }; });
+  for (const pk of picks) {
+    pk.status = pk.target === 'new' ? 'new'
+      : pk.target === 'skip' ? (pk.manual ? 'skip' : 'none')
+        : pk.manual || pk.score >= 1 ? 'ok' : 'check';
+  }
+  Object.assign(paste, { rows, picks, keys });
+
+  const field = pasteField();
+  const label = field ? field.label : 'Voice hours';
+  $('#paste-title').textContent = `Paste ${label.toLowerCase()}`;
+  const round = $('#paste-round').checked;
+  const sorted = [...members].sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { sensitivity: 'base' }));
+  const BADGE = { ok: '', check: 'Check', none: 'No match', new: 'New card', skip: 'Skipped' };
+  $('#paste-rows').innerHTML = rows.map((r, i) => {
+    const pk = picks[i];
+    return `<li class="paste-row is-${pk.status}">
+      <span class="paste-who"><strong>${esc(r.name)}</strong>${BADGE[pk.status] ? `<em>${BADGE[pk.status]}</em>` : ''}</span>
+      <select data-row="${i}" aria-label="Card for ${esc(r.name)}">
+        <option value="skip" ${pk.target === 'skip' ? 'selected' : ''}>Skip this line</option>
+        <option value="new" ${pk.target === 'new' ? 'selected' : ''}>+ New card</option>
+        <optgroup label="Cards">${sorted.map((m) => `<option value="${m.id}" ${pk.target === m.id ? 'selected' : ''}>${esc(m.name || 'Untitled')}</option>`).join('')}</optgroup>
+      </select>
+      <span class="paste-value">${esc(valueText(r, round))}</span>
+    </li>`;
+  }).join('');
+
+  const count = (st) => picks.filter((pk) => pk.status === st).length;
+  const filling = picks.filter((pk) => pk.target !== 'skip').length;
+  const parts = [];
+  if (rows.length) {
+    parts.push(`<b>${count('ok')}</b> matched`);
+    if (count('check')) parts.push(`<b class="warn">${count('check')}</b> to check`);
+    if (count('none')) parts.push(`<b class="bad">${count('none')}</b> not found`);
+    if (count('new')) parts.push(`<b>${count('new')}</b> new`);
+    if (count('skip')) parts.push(`${count('skip')} skipped`);
+  }
+  $('#paste-summary').innerHTML = rows.length
+    ? `${rows.length} line${rows.length === 1 ? '' : 's'}: ${parts.join(' · ')}${skipped ? `<span> · ${skipped} without a number ignored</span>` : ''}`
+    : `<span>Paste your list on the left. Each line needs a name and a number.${skipped ? ` ${skipped} line${skipped === 1 ? ' has' : 's have'} no number yet.` : ''}</span>`;
+
+  const targeted = new Set(picks.map((pk) => pk.target));
+  const missing = rows.length ? members.filter((m) => !m.sample && !targeted.has(m.id)) : [];
+  const names = missing.slice(0, 14).map((m) => esc(m.name || 'Untitled')).join(', ');
+  $('#paste-missing').innerHTML = missing.length
+    ? `Not in your list: ${names}${missing.length > 14 ? ` and ${missing.length - 14} more` : ''}. Their ${esc(label.toLowerCase())} stay as they are.`
+    : '';
+
+  const apply = $('#paste-apply');
+  apply.disabled = !filling;
+  apply.textContent = filling ? `Fill in ${filling} card${filling === 1 ? '' : 's'}` : 'Fill in cards';
+}
+
+function applyPaste() {
+  const p = P();
+  const round = $('#paste-round').checked;
+  let field = pasteField();
+  if (!field) {
+    // No voice hours field yet: add one at the end of the card body (above the stub).
+    field = { id: uid(), label: 'Voice hours', type: 'stat' };
+    const at = p.fields.findIndex((f) => f.stub);
+    p.fields.splice(at < 0 ? p.fields.length : at, 0, field);
+  }
+  let filled = 0, created = 0;
+  paste.rows.forEach((r, i) => {
+    const t = paste.picks[i]?.target;
+    if (!t || t === 'skip') return;
+    let m = p.members.find((x) => x.id === t);
+    if (t === 'new') {
+      m = { ...blankMember(nextAccent(p.members)), name: r.name };
+      p.members.push(m);
+      created++;
+    }
+    if (!m) return;
+    m.values[field.id] = valueText(r, round);
+    delete m.sample;
+    filled++;
+  });
+  if (!filled) return;
+  $('#paste-text').value = '';
+  changed({ members: true, inspector: true });
+  toast(`Filled in ${field.label.toLowerCase()} on ${filled} card${filled === 1 ? '' : 's'}${created ? `, ${created} of them new` : ''}.`);
+}
+
+$('#paste-text').addEventListener('input', updatePaste);
+$('#paste-field').addEventListener('change', updatePaste);
+$('#paste-round').addEventListener('change', updatePaste);
+$('#paste-rows').addEventListener('change', (e) => {
+  const i = Number(e.target.dataset.row);
+  if (!Number.isInteger(i)) return;
+  const v = e.target.value;
+  // A card takes one line: picking it here releases it from any other line.
+  if (v !== 'skip' && v !== 'new') {
+    paste.picks.forEach((pk, j) => { if (j !== i && pk.target === v) paste.overrides.set(paste.keys[j], 'skip'); });
+  }
+  paste.overrides.set(paste.keys[i], v);
+  updatePaste();
+});
+$('#paste-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !$('#paste-apply').disabled) {
+    e.preventDefault();
+    pasteDialog.close('apply');
+  }
+});
+pasteDialog.addEventListener('close', () => {
+  if (pasteDialog.returnValue === 'apply') applyPaste();
+});
 
 const actions = {
   'select-member': (el) => selectMember(el.dataset.id),
@@ -709,6 +874,7 @@ const actions = {
   'export-all': exportAll,
   'import-csv': async () => handleFile(await pickFile('#file-csv')),
   'download-csv': downloadCsv,
+  'paste-list': openPaste,
   'save-project': saveProject,
   'open-project': async () => handleFile(await pickFile('#file-project')),
   'reset-style': () => {
@@ -742,7 +908,7 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (e.target.closest('input, textarea, select, [contenteditable], dialog')) return;
   if (e.key === 'ArrowRight') step(1);
   if (e.key === 'ArrowLeft') step(-1);
 });

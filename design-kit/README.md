@@ -60,7 +60,7 @@ Sizes in `tokens.css` have no units, because they're card pixels: multiply by yo
 ## The rules that make it look right
 
 - **One accent per ticket.** It colours the name, every stat, the list counts and the tile. Everything else is ink (`#f2efe9`) or muted (`#8e8a85`).
-- **Three typefaces, three jobs.** Unbounded 800 for the name and numbers, Inter Tight caps with wide tracking for labels, Instrument Serif italic for the quote and anything soft.
+- **Three typefaces, three jobs.** Unbounded 800 for the name and numbers, Inter Tight 700 caps with wide tracking for labels, Instrument Serif italic for the quote and anything soft.
 - **The name has an aura.** Two blurred copies in `--fs-aura-a` and `--fs-aura-b`, offset up-left and down-right:
   ```css
   text-shadow:
@@ -69,7 +69,7 @@ Sizes in `tokens.css` have no units, because they're card pixels: multiply by yo
   ```
 - **Grain goes over everything.** `textures/grain.png` tiled with `mix-blend-mode: overlay` at 22%, plus the same texture with `screen` at 3.4%. After the text, add one more pass at 30% of that so the type sits in the same film. The blank tickets in `tickets/` have no grain, so add it on top.
 - **Space generously.** Label to value 20, block to block 58, stat rows 48 apart, columns 40 apart, 72 above the perforation, 68 side padding. The name sits about 100 above the first label.
-- **The stub has three equal columns.** Top emoji on a glass tile, then two text slots. A slot with no value shows a short faint dash, so the columns line up across every card.
+- **The stub has three equal columns:** top emoji on a glass tile, most active during, and longest streak. Each label sits at the left of its column, and its value is centred under the label. A slot with no value shows a short faint dash, so the columns line up across every card.
 
 ### Layer order, back to front
 

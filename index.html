@@ -35,6 +35,10 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h9l3 3v11H4zM7 9h6M7 12h6M7 15h4" /></svg>
             <span>Spreadsheet</span>
           </button>
+          <button class="btn ghost" data-action="paste-list" title="Paste a list of names and voice hours: each line goes onto the right card">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 12v-1a6 6 0 0 1 12 0v1M4 12h2.5v5H5a1 1 0 0 1-1-1zM16 12h-2.5v5H15a1 1 0 0 0 1-1z" /></svg>
+            <span>Voice hours</span>
+          </button>
           <span class="divider" aria-hidden="true"></span>
           <button class="btn ghost" data-action="open-project" title="Open a saved project file">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h5l2 2h7v8H3z" /></svg>
@@ -99,6 +103,40 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <dialog class="dialog" id="paste-dialog" aria-labelledby="paste-title">
+      <form method="dialog" class="dialog-card" id="paste-form">
+        <header class="dialog-head">
+          <div>
+            <h2 id="paste-title">Paste voice hours</h2>
+            <p>One person per line, a name and their hours. Each line is matched to a card by name, so the order doesn't matter.</p>
+          </div>
+          <button class="icon-btn" value="cancel" aria-label="Close">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
+          </button>
+        </header>
+        <div class="dialog-body">
+          <div class="paste-input">
+            <label class="field"><span>Your list</span>
+              <textarea id="paste-text" spellcheck="false" placeholder="Anette 107&#10;Cody: 88.5 hours&#10;devon_ - 212"></textarea></label>
+            <div class="paste-options">
+              <label class="field"><span>Goes in</span><select id="paste-field"></select></label>
+              <label class="check"><input type="checkbox" id="paste-round" checked /> Round to whole hours</label>
+            </div>
+          </div>
+          <div class="paste-results" aria-live="polite">
+            <p class="paste-summary" id="paste-summary"></p>
+            <ul class="paste-rows" id="paste-rows"></ul>
+            <p class="note paste-missing" id="paste-missing"></p>
+          </div>
+        </div>
+        <footer class="dialog-foot">
+          <p class="hint">Names don't need to be exact: case, spaces, accents and small typos are fine. Check anything marked <b>Check</b>.</p>
+          <button class="btn" value="cancel">Cancel</button>
+          <button class="btn primary" id="paste-apply" value="apply" disabled>Fill in cards</button>
+        </footer>
+      </form>
+    </dialog>
 
     <input type="file" id="file-photo" accept="image/*" hidden />
     <input type="file" id="file-emoji" accept="image/*" hidden />

@@ -429,19 +429,43 @@ function getHero(img, w, h, k, opts) {
 
 // -------------------------------------------------------------- layout --
 
+const LABEL = { family: UI, weight: 700, tracking: 0.16 };
+
 function labelMetrics(ctx, s) {
   const size = 16.5 * s;
-  return { size, cap: capRatio(ctx, UI, 600) * size, gap: SP.label * s };
+  return { size, cap: capRatio(ctx, UI, LABEL.weight) * size, gap: SP.label * s };
 }
 
 function drawLabel(ctx, text, x, top, st, s, align = 'left') {
   const m = labelMetrics(ctx, s);
-  setFont(ctx, { family: UI, weight: 600, size: m.size, tracking: 0.16 });
+  setFont(ctx, { ...LABEL, size: m.size });
   ctx.fillStyle = st.muted;
   ctx.textAlign = align;
   drawText(ctx, String(text).toUpperCase(), x, top + m.cap);
   ctx.textAlign = 'left';
   return top + m.cap + m.gap;
+}
+
+/**
+ * Where the ink of `text` starts and ends when drawn left-aligned at 0, in the
+ * current font. Used for optical centring: it leaves out side bearings and the
+ * letter-spacing that trails the last letter.
+ */
+function inkSpan(ctx, text) {
+  const align = ctx.textAlign;
+  ctx.textAlign = 'left';
+  const m = ctx.measureText(text);
+  ctx.textAlign = align;
+  if (!ctx.__track && Number.isFinite(m.actualBoundingBoxRight)) {
+    return { l: -m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight };
+  }
+  return { l: 0, r: Math.max(0, textWidth(ctx, text) - ctx.__track) };
+}
+
+/** Ink span of a label as drawLabel sets it. */
+function labelSpan(ctx, text, s) {
+  setFont(ctx, { ...LABEL, size: labelMetrics(ctx, s).size });
+  return inkSpan(ctx, String(text).toUpperCase());
 }
 
 function numFont(font) {
@@ -886,18 +910,31 @@ function drawStub(ctx, project, member, L, assets, R, k) {
   const { stub } = L;
   const bottom = T.y + T.h;
 
-  // Slots: label on top, value below, on the same column grid as the body.
+  // Slots: label on top, value centred under it, on the same column grid as the body.
   const labelTop = PERF_Y + 54;
   stub.fields.forEach((f, c) => {
     const x = X0 + c * (stub.colW + stub.gap);
     const valueTop = drawLabel(ctx, f.label, x, labelTop, st, 1);
     const raw = String(member.values?.[f.id] ?? '').trim();
+    // Centre each value on its label. One wider than its label may lean into
+    // the gap on its left, but never past the side padding or its column's
+    // right edge, so neighbours always keep half a gap between them.
+    const lab = labelSpan(ctx, f.label, 1);
+    const mid = x + (lab.l + lab.r) / 2;
+    const lo = c === 0 ? X0 : x - stub.gap / 2;
+    const hi = x + stub.colW;
+    const centreOn = (w) => clamp(mid, lo + w / 2, Math.max(lo + w / 2, hi - w / 2));
+    // Left-aligned x that centres this text's ink, in the current font.
+    const textX = (text) => {
+      const ink = inkSpan(ctx, text);
+      return centreOn(ink.r - ink.l) - (ink.l + ink.r) / 2;
+    };
 
     if (f.type === 'emoji') {
       const img = assets.emoji?.get(f.id) || null;
       const text = img || isImageValue(raw) ? '' : raw;
       const yearTag = ev.year ? `’${String(ev.year).slice(-2)}` : '♥';
-      drawTile(ctx, x, valueTop, TILE, member.accent, R, img, text, yearTag, k);
+      drawTile(ctx, centreOn(TILE) - TILE / 2, valueTop, TILE, member.accent, R, img, text, yearTag, k);
       return;
     }
 
@@ -906,16 +943,17 @@ function drawStub(ctx, project, member, L, assets, R, k) {
     if (!main) {
       // Empty slot: hold the space with a quiet hairline dash, boarding-pass style.
       ctx.fillStyle = rgba(st.ink, 0.28);
-      ctx.fillRect(x, base - stub.cap * 0.5 - 1.5, 44, 3);
+      ctx.fillRect(centreOn(44) - 22, base - stub.cap * 0.5 - 1.5, 44, 3);
       return;
     }
     setFont(ctx, { ...stub.nf, size: stub.size });
     ctx.fillStyle = member.accent;
-    drawText(ctx, formatValue(main), x - stub.size * 0.03, base);
+    const value = formatValue(main);
+    drawText(ctx, value, textX(value), base);
     if (sub) {
       setFont(ctx, { family: SERIF, style: 'italic', size: stub.subSize, tracking: -0.005 });
       ctx.fillStyle = rgba(st.ink, 0.86);
-      drawText(ctx, sub, x, base + stub.subGap);
+      drawText(ctx, sub, textX(sub), base + stub.subGap);
     }
   });
 

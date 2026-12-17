@@ -8,9 +8,8 @@ Fill in each member's stats, pick their accent colour, drop in their photo, and 
 
 The design is a glass admission ticket. It has one accent colour per member, the member's photo faded
 and grain-textured into the top, a heavy display name with a subtle chromatic aura, and big stat
-numbers. Below the perforation, the stub has three slots: a hypercolor glass tile for their top
-emoji, their most active month and day, and a third slot that's being held for a stat still to be
-decided.
+numbers. Below the perforation, the stub has the same three slots on every card: a hypercolor glass
+tile for their top emoji, the month and day they were most active, and their longest streak.
 
 Cards export as **just the ticket on a transparent PNG**, so the rounded corners, side notches and
 scalloped foot show whatever is behind them in Discord (dark or light theme).
@@ -39,10 +38,12 @@ Everything you enter autosaves in your browser. Nothing is uploaded anywhere.
    (Google Sheets, Excel and Numbers all work).
 3. **Import CSV:** every row becomes a card. Rows match existing cards by name, so you can
    re-import after fixing a number.
-4. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
+4. **Voice hours:** these come from a different bot, so they aren't in the CSV. Click **Voice hours**
+   and paste a list of names and hours. Each line is matched to the right card for you (see below).
+5. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
    the card to reposition it, and scroll to zoom. **Match photo** picks an accent from their avatar.
-5. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
-6. **Save:** download a project file (includes photos) as a backup. Next year, open it and use
+6. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
+7. **Save:** download a project file (includes photos) as a backup. Next year, open it and use
    *Style → Start a new year* to clear the stats but keep names, photos, fields and styling.
 
 ## Fields
@@ -62,18 +63,47 @@ has lots of stats. Long names wrap onto two lines.
 
 ### The ticket stub
 
-Tick **In stub** on a stat or emoji field (Fields tab) to move it below the perforation. The stub
-holds up to three, left to right. Any extra ones go back in the body. A new project starts with:
+Every card has the same three slots below the perforation:
 
 | Slot | Field | Example value |
 | --- | --- | --- |
 | 1 | Top emoji | `😭` |
-| 2 | Most active | `October / Fridays` shows *October* big and *Fridays* small underneath |
-| 3 | To be decided | A placeholder. Rename it in the Fields tab once you've picked the stat |
+| 2 | Most active during | `October / Fridays` shows *October* big and *Fridays* small underneath |
+| 3 | Longest streak | `42 days`, or `42 / days` for a big *42* with *days* small underneath |
 
-A blank stub slot shows a quiet dash, so the three columns stay put on every card. Projects saved
-before the stub had slots are upgraded automatically: their first emoji keeps the tile, and the
-other two slots are added after it.
+Each label sits at the left of its column and the value is centred under it. A blank slot shows a
+quiet dash, so the three columns stay put on every card.
+
+The stub is set in the Fields tab: **In stub** on a stat or emoji field moves it below the
+perforation (up to three, left to right; extra ones go back in the body). Older projects are
+upgraded when they open. "Most active" becomes *Most active during* and "To be decided" becomes
+*Longest streak*, and the values already filled in are kept.
+
+## Voice hours
+
+Click **Voice hours** in the top bar and paste a list with one person per line, a name and then
+their hours. Most formats work, including a column copied straight from a spreadsheet:
+
+```text
+Anette 107
+cody: 88.5 hours
+DEVON - 212
+1. safoof — 47h
+Zoë	6,432 minutes
+```
+
+Each line is matched to a card by name. Case, spaces, punctuation, accents, fancy Unicode letters
+and small typos don't matter, and two lines never land on the same card. The preview shows where
+every line will go before anything changes:
+
+- **Matched:** the name is the same as a card's.
+- **Check:** a close match, like `safoof99` for *Safoof*. Worth a glance.
+- **No match:** pick the card from the drop-down, choose **+ New card**, or leave it skipped.
+
+Below the list it also names any cards your list didn't cover. Minutes and `107h 30m` / `107:30`
+are converted to hours, and **Round to whole hours** is on by default. **Fill in** replaces the
+voice hours on the matched cards only and leaves everyone else alone. **Goes in** can point the
+same paste at any other stat field, such as Longest streak.
 
 ## CSV format
 
@@ -82,10 +112,14 @@ The first row is headers. `name` is required. `accent` (a hex colour like `#ff4d
 insensitive). A column with no matching field creates a new Stat field.
 
 ```csv
-name,accent,avatar_url,This year your vibes were,Messages sent,Voice hours,Level rank,Most mentioned,Top emoji,Most active
-Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,107,#30,"Cody (143), Devon (77)",😭,October / Fridays
-Cody,,,certified night owl,15230,88,#12,"Anette (143)",🔥,December / Saturdays
+name,accent,avatar_url,This year your vibes were,Messages sent,Level rank,Most mentioned,Top emoji,Most active during,Longest streak
+Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,#30,"Cody (143), Devon (77)",😭,October / Fridays,42 days
+Cody,,,certified night owl,15230,#12,"Anette (143)",🔥,December / Saturdays,211 days
 ```
+
+Importing only changes the columns that are in the CSV, and a blank cell leaves that value as it is,
+so re-importing never wipes voice hours you pasted in. Older spreadsheets with a *Most active* or
+*To be decided* column still land in the renamed fields.
 
 For photos, uploading or dragging files in is the most reliable. Loading from a URL only works when
 the image host allows it.
@@ -115,6 +149,7 @@ src/main.js         editor: state, inspector, CSV, export, drag-to-frame
 src/state.js        data model, defaults, palettes, font presets
 src/assets.js       image + Twemoji loading
 src/color.js        colour utilities + accent extraction
+src/paste.js        voice hours paste: line parsing + name matching
 src/csv.js, src/zip.js, src/storage.js
 assets/fonts/       woff2 files (Latin + Latin Extended)
 design-kit/         style guide, tokens, fonts, SVGs and textures for building in the card's style
