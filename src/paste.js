@@ -94,14 +94,18 @@ export function valueText(row, round) {
   return `${n}${row.suffix}`;
 }
 
-function levenshtein(a, b) {
+/** Edits between two strings, where swapping two neighbouring letters counts as one ("sprial" vs "spiral"). */
+function editDistance(a, b) {
   const A = Array.from(a), B = Array.from(b);
+  let before = [];
   let prev = Array.from({ length: B.length + 1 }, (_, j) => j);
   for (let i = 1; i <= A.length; i++) {
     const cur = [i];
     for (let j = 1; j <= B.length; j++) {
       cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && A[i - 1] === B[j - 2] && A[i - 2] === B[j - 1]) cur[j] = Math.min(cur[j], before[j - 2] + 1);
     }
+    before = prev;
     prev = cur;
   }
   return prev[B.length];
@@ -120,7 +124,7 @@ export function similarity(a, b) {
   if (short.length >= 3 && long.startsWith(short)) return 0.85 + 0.1 * ratio;
   if (short.length >= 4 && long.includes(short)) return 0.78 + 0.1 * ratio;
   // Typos: "anete" vs "anette"
-  return 1 - levenshtein(a, b) / Math.max(Array.from(a).length, Array.from(b).length);
+  return 1 - editDistance(a, b) / Math.max(Array.from(a).length, Array.from(b).length);
 }
 
 export const MATCH_THRESHOLD = 0.72;

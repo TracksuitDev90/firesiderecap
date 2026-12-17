@@ -33,13 +33,18 @@ Everything you enter autosaves in your browser. Nothing is uploaded anywhere.
 
 ## Yearly workflow
 
-1. **Fields tab:** set up this year's stats. Rename, reorder, add or remove fields.
+The studio starts with one card for each of this year's 35 members, with their voice hours already
+filled in (the list is `ROSTER` in `src/state.js`).
+
+1. **Fields tab:** the cards use the default fields: vibes, messages sent, voice hours, level rank,
+   most mentioned, and the stub's top emoji, most active during and longest streak.
 2. **Spreadsheet:** download a CSV with a column per field. Fill it in from Statbot and your XP bot
-   (Google Sheets, Excel and Numbers all work).
-3. **Import CSV:** every row becomes a card. Rows match existing cards by name, so you can
-   re-import after fixing a number.
-4. **Voice hours:** these come from a different bot, so they aren't in the CSV. Click **Voice hours**
-   and paste a list of names and hours. Each line is matched to the right card for you (see below).
+   (Google Sheets, Excel and Numbers all work), or use the bot's own export as it is.
+3. **Import CSV:** fills in the cards that are already there. Only the default fields are filled, and
+   only for the people on the list: everyone else in the spreadsheet, and any other columns, are
+   skipped. You can re-import after fixing a number.
+4. **Voice hours:** already on the cards. To change them, click **Voice hours** and paste a list of
+   names and hours. Each line is matched to the right card for you (see below).
 5. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
    the card to reposition it, and scroll to zoom. **Match photo** picks an accent from their avatar.
 6. **Export all:** a `.zip` with every card as a transparent PNG, named `fireside-recap-2026-07-anette.png`.
@@ -107,9 +112,19 @@ same paste at any other stat field, such as Longest streak.
 
 ## CSV format
 
-The first row is headers. `name` is required. `accent` (a hex colour like `#ff4d1f`) and
-`avatar_url` are optional. Every other column is matched to a field by its label (case
-insensitive). A column with no matching field creates a new Stat field.
+The first row is headers. A `name` column is required (`username`, `display name` and `nickname`
+work too; with more than one, the one that matches more cards is used). `accent` (a hex colour like
+`#ff4d1f`) and `avatar_url` are optional. Every other column is matched to a field by its label
+(case insensitive), or by a common other name for it, such as `Total messages` or `Messages` for
+*Messages sent*, `Vibes` for *This year your vibes were*, `Rank` for *Level rank*, `Emoji` for *Top
+emoji*, `Most active` for *Most active during* and `Streak` for *Longest streak*.
+
+**Importing never adds cards or fields.** A column that doesn't match a field is skipped, and so is
+a row that doesn't match a card. Names are matched the same way as voice hours: exact names first,
+then close ones like `safoof99` for *Safoof* or `Spiral` for *Sprial*. After an import, a message
+lists the close matches worth a check, the cards the spreadsheet had no row for, and how many people
+and columns were skipped. To bring in a stat that isn't on the cards, add the field in the Fields tab
+first.
 
 ```csv
 name,accent,avatar_url,This year your vibes were,Messages sent,Level rank,Most mentioned,Top emoji,Most active during,Longest streak
@@ -120,6 +135,11 @@ Cody,,,certified night owl,15230,#12,"Anette (143)",🔥,December / Saturdays,21
 Importing only changes the columns that are in the CSV, and a blank cell leaves that value as it is,
 so re-importing never wipes voice hours you pasted in. Older spreadsheets with a *Most active* or
 *To be decided* column still land in the renamed fields.
+
+Projects saved before this change, where an import added a card for every row and a field for every
+column, are cleaned up when they open: one card for each person on the list (keeping their photo and
+colour), only the default fields, and the voice hours from the list. Import the CSV again to fill in
+the rest.
 
 For photos, uploading or dragging files in is the most reliable. Loading from a URL only works when
 the image host allows it.

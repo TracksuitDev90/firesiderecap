@@ -1,6 +1,8 @@
 // Project data model + defaults. A "project" is one year's recap: the event
 // details, shared style, the field schema, and every member's values.
 
+import { nameKey } from './paste.js';
+
 export const FIELD_TYPES = {
   stat: {
     label: 'Stat',
@@ -57,7 +59,50 @@ export const IMAGE_STYLES = {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export const PROJECT_VERSION = 3;
+export const PROJECT_VERSION = 4;
+
+/**
+ * Who gets a card this year, and their voice hours (those come from a different
+ * bot than the CSV). A CSV import only fills in these cards; anyone else in the
+ * spreadsheet is skipped.
+ */
+export const ROSTER = [
+  { name: 'Abby', voice: '2.5' },
+  { name: 'Andruw', voice: '243' },
+  { name: 'Authority', voice: '460' },
+  { name: 'B7', voice: '251' },
+  { name: 'Cam', voice: '89' },
+  { name: 'Cindy', voice: '17' },
+  { name: 'Clayton', voice: '109' },
+  { name: 'Cody', voice: '629' },
+  { name: 'Daddy Surburban', voice: '42' },
+  { name: 'Denver', voice: '7' },
+  { name: 'Devon', voice: '1780' },
+  { name: 'Dexy', voice: '80' },
+  { name: 'Domo', voice: '210' },
+  { name: 'fan fan', voice: '11' },
+  { name: 'Freddy', voice: '53' },
+  { name: 'Gavin', voice: '3' },
+  { name: 'Harry', voice: '148' },
+  { name: 'Haven', voice: '105' },
+  { name: 'Kaytea', voice: '266' },
+  { name: 'Kikki', voice: '94' },
+  { name: 'Levi', voice: '1.7' },
+  { name: 'Locomotion', voice: '12' },
+  { name: 'Louis', voice: '0' },
+  { name: 'Meegan', voice: '89' },
+  { name: 'Michael', voice: '22' },
+  { name: 'MountainGoat', voice: '0' },
+  { name: 'Paper', voice: '202' },
+  { name: 'Ray Canadian', voice: '17' },
+  { name: 'Safoof', voice: '577' },
+  { name: 'Smitty', voice: '2' },
+  { name: 'Sprial', voice: '2' },
+  { name: 'Versse', voice: '591' },
+  { name: 'Vixa', voice: '33' },
+  { name: 'Xavier', voice: '108' },
+  { name: 'Zakk', voice: '77' },
+];
 
 /** The three ticket-stub slots every card shares, left to right. */
 function stubDefaults() {
@@ -71,8 +116,9 @@ function stubDefaults() {
 /** Stub labels from earlier versions, and what they're called now. */
 const RENAMED_STUB = { 'most active': 'Most active during', 'to be decided': 'Longest streak' };
 
-export function defaultProject() {
-  const fields = [
+/** The fields every card starts with, top to bottom. */
+function defaultFields() {
+  return [
     { id: uid(), label: 'This year your vibes were', type: 'quote' },
     { id: uid(), label: 'Messages sent', type: 'stat', wide: true },
     { id: uid(), label: 'Voice hours', type: 'stat' },
@@ -80,22 +126,65 @@ export function defaultProject() {
     { id: uid(), label: 'Most mentioned', type: 'list' },
     ...stubDefaults(),
   ];
-  const [vibes, msgs, voice, rank, mentions, emoji, active, streak] = fields.map((f) => f.id);
-  const member = {
-    ...blankMember(),
-    name: 'Anette',
-    accent: '#ff4d1f',
-    values: {
-      [vibes]: 'aurora’s mom, monster fueled top ramen champion',
-      [msgs]: '20408',
-      [voice]: '107',
-      [rank]: '#30',
-      [mentions]: 'Cody (143), Devon (77), Safoof (47)',
-      [emoji]: '😭',
-      [active]: 'October / Fridays',
-      [streak]: '42 days',
-    },
-  };
+}
+
+/**
+ * Other names for the default fields, as CSV headers or older labels. Spreadsheets
+ * from the bots use their own column names; these still land in the right field.
+ * Keys and aliases are compared with labelKey().
+ */
+const FIELD_ALIASES = {
+  'this year your vibes were': ['vibes', 'vibe', 'your vibes', 'vibes were', 'this year your vibes', 'this year your vibe was'],
+  'messages sent': ['messages', 'message', 'total messages', 'total messages sent', 'message count', 'messages count',
+    'messages total', 'msgs', 'total msgs', 'msg count'],
+  'voice hours': ['voice', 'voice hrs', 'vc hours', 'vc hrs', 'voice chat hours', 'hours in voice', 'hours in vc',
+    'total voice hours'],
+  'level rank': ['rank', 'xp rank', 'server rank', 'leaderboard rank', 'leaderboard position', 'level ranking'],
+  'most mentioned': ['mentions', 'mentioned', 'top mentions', 'most mentions', 'top mentioned', 'most mentioned users',
+    'most mentioned people'],
+  'top emoji': ['emoji', 'emojis', 'top emojis', 'favorite emoji', 'favourite emoji', 'fav emoji', 'most used emoji'],
+  'most active during': ['most active', 'most active month', 'most active time', 'active during'],
+  'longest streak': ['streak', 'to be decided', 'best streak', 'message streak', 'longest message streak'],
+};
+
+/** Comparable form of a label or CSV header: case, accents and punctuation ignored. */
+export const labelKey = (s) =>
+  String(s ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** The default field a label or header means ("total messages" → "messages sent"), or ''. */
+function canonicalLabel(s) {
+  const k = labelKey(s);
+  if (FIELD_ALIASES[k]) return k;
+  return Object.keys(FIELD_ALIASES).find((d) => FIELD_ALIASES[d].includes(k)) || '';
+}
+
+/** The field a CSV header fills: the field with that label, or the default field it's another name for. */
+export function fieldForHeader(fields, header) {
+  const k = labelKey(header);
+  if (!k) return null;
+  const same = fields.find((f) => labelKey(f.label) === k);
+  if (same) return same;
+  const c = canonicalLabel(k);
+  return (c && fields.find((f) => canonicalLabel(f.label) === c)) || null;
+}
+
+/** One card per person on the roster, with their voice hours filled in. */
+function rosterMembers(voiceId) {
+  const members = [];
+  for (const r of ROSTER) {
+    members.push({ ...blankMember(nextAccent(members)), name: r.name, values: { [voiceId]: r.voice } });
+  }
+  return members;
+}
+
+export function defaultProject() {
+  const fields = defaultFields();
+  const members = rosterMembers(fields.find((f) => f.label === 'Voice hours').id);
   return {
     version: PROJECT_VERSION,
     event: {
@@ -122,8 +211,8 @@ export function defaultProject() {
       exportScale: 1,
     },
     fields,
-    members: [member],
-    activeId: member.id,
+    members,
+    activeId: members[0].id,
   };
 }
 
@@ -188,11 +277,56 @@ export function normalizeProject(p) {
       return { ...f, label: to, hint: defaults[to].hint };
     });
   }
+  // v3 → v4: cards are the roster only, with the default fields. A CSV import used
+  // to add a card for every row and a field for every column; the extras go.
+  if ((Number(p.version) || 1) < 4) Object.assign(out, trimToRoster(out));
   out.version = PROJECT_VERSION;
   // Retired settings: the serial number and JPEG export (cards are transparent PNGs now).
   delete out.event.serialPrefix;
   delete out.style.exportFormat;
   return out;
+}
+
+/**
+ * Keep the default fields and one card per roster member. Field ids are kept, so
+ * values stay put. A column the CSV added under another name ("Total messages")
+ * fills in any blanks in its default field before it goes. Cards are matched by
+ * exact name and keep their photo, colour and stats; voice hours come from the roster.
+ */
+function trimToRoster(p) {
+  const fields = [];
+  const sources = new Map(); // kept field id → other fields that meant the same thing
+  for (const def of defaultFields()) {
+    const c = labelKey(def.label);
+    const same = p.fields.filter((f) => canonicalLabel(f.label) === c);
+    const exact = same.find((f) => labelKey(f.label) === c);
+    const keep = exact || (same[0] ? { ...def, id: same[0].id } : def);
+    fields.push(keep);
+    sources.set(keep.id, same.filter((f) => f.id !== keep.id));
+  }
+  const voice = fields.find((f) => labelKey(f.label) === 'voice hours');
+
+  const byName = new Map();
+  for (const m of p.members) {
+    const k = nameKey(m.name);
+    if (k && !byName.has(k)) byName.set(k, m);
+  }
+  const members = [];
+  for (const r of ROSTER) {
+    const old = byName.get(nameKey(r.name));
+    const m = old ? { ...old, name: r.name, values: {} } : { ...blankMember(nextAccent(members)), name: r.name };
+    if (old) {
+      for (const f of fields) {
+        const v = [f, ...sources.get(f.id)].map((x) => old.values[x.id]).find((x) => String(x ?? '').trim());
+        if (v !== undefined) m.values[f.id] = v;
+      }
+    }
+    m.values[voice.id] = r.voice;
+    delete m.sample;
+    members.push(m);
+  }
+  const activeId = members.some((m) => m.id === p.activeId) ? p.activeId : members[0].id;
+  return { fields, members, activeId };
 }
 
 export const slug = (s) =>
