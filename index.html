@@ -144,6 +144,36 @@
       </form>
     </dialog>
 
+    <dialog class="dialog" id="match-dialog" aria-labelledby="match-title">
+      <form method="dialog" class="dialog-card" id="match-form">
+        <header class="dialog-head">
+          <div>
+            <h2 id="match-title">Match cards to the spreadsheet</h2>
+            <p>Each card fills in from one person's row. Names that match are done. Pick the right person for anything marked <b>Check</b> or <b>No row</b>.</p>
+          </div>
+          <button class="icon-btn" value="cancel" aria-label="Close">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
+          </button>
+        </header>
+        <div class="dialog-body">
+          <div class="match-side">
+            <h3 class="section-title">What goes where</h3>
+            <ul class="match-sources" id="match-sources"></ul>
+            <p class="note match-spare" id="match-spare"></p>
+          </div>
+          <div class="paste-results" aria-live="polite">
+            <p class="paste-summary" id="match-summary"></p>
+            <ul class="paste-rows match-rows" id="match-rows"></ul>
+          </div>
+        </div>
+        <footer class="dialog-foot">
+          <p class="hint">You can change any card's row later in its Card tab, under <b>Spreadsheet row</b>.</p>
+          <button class="btn" value="cancel">Cancel</button>
+          <button class="btn primary" id="match-apply" value="apply">Fill in cards</button>
+        </footer>
+      </form>
+    </dialog>
+
     <input type="file" id="file-photo" accept="image/*" hidden />
     <input type="file" id="file-emoji" accept="image/*" hidden />
     <input type="file" id="file-csv" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden />
