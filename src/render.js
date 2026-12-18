@@ -6,7 +6,7 @@
 // exported PNG: no DOM screenshotting quirks, identical output in every browser.
 
 import { rgba, shift, mix, hexToRgb, onColor } from './color.js';
-import { DISPLAY_FONTS } from './state.js';
+import { DISPLAY_FONTS, cardProject } from './state.js';
 import { isImageValue, customEmojiUrl } from './assets.js';
 
 export const CARD_W = 1000;
@@ -34,6 +34,9 @@ const SP = {
 const NAME_BASE = 132; // display name size at 100%
 const STUB_SLOTS = 3;
 const TILE = 112; // stub emoji tile
+// Perforation: short round-capped dashes. `dash` is the straight part; the
+// round caps add `width` to its length, so each mark is dash + width long.
+const PERF = { width: 6, dash: 3, gap: 16, alpha: 0.6 };
 
 const UI = "'Inter Tight', system-ui, sans-serif";
 const SERIF = "'Instrument Serif', Georgia, serif";
@@ -511,25 +514,74 @@ function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
   const blocks = [];
   const visible = project.fields.filter((f) => !stub.includes(f) && hasValue(member, f));
 
-  // Every stat number on a card shares one size: the largest that fits in every cell.
+  // Every stat number on a card shares one size: the largest at which every
+  // row fits across the card.
   const gapX = SP.statCol * s, gapY = SP.statRow * s;
   const nf = numFont(font);
+  const NUM_REF = 100; // values are measured at this size, then scaled
+  const numCap = capRatio(ctx, nf.family, nf.weight);
+  const cells = new Map(); // field id → how wide its label and value are
+  for (const f of visible) {
+    if (!isStatLike(f)) continue;
+    const label = labelSpan(ctx, f.label, s).r;
+    let ink = 0;
+    if (f.type === 'emoji') ink = numCap * 1.3 * NUM_REF;
+    else {
+      setFont(ctx, { ...nf, size: NUM_REF });
+      ink = inkSpan(ctx, formatValue(member.values[f.id])).r;
+    }
+    // Width of the cell at number size `n`: its label or its value, whichever
+    // is wider. Numbers are drawn nudged left by 3% of their size.
+    cells.set(f.id, (n) => Math.max(label, (ink / NUM_REF) * n - (f.type === 'emoji' ? 0 : 0.03 * n)));
+  }
+  const rowWidth = (row, n) => row.reduce((a, f) => a + cells.get(f.id)(n), 0) + gapX * (row.length - 1);
   let statSize = Infinity;
   for (let j = 0; j < visible.length;) {
     if (!isStatLike(visible[j])) { j++; continue; }
     const run = [];
     while (j < visible.length && isStatLike(visible[j])) run.push(visible[j++]);
     for (const row of statRows(run)) {
-      const cellW = (CW - gapX * (row.length - 1)) / row.length;
       const base = (row.length === 3 ? 78 : 98) * s;
-      statSize = Math.min(statSize, base);
-      setFont(ctx, { ...nf, size: base });
-      for (const f of row) {
-        if (f.type === 'emoji') continue;
-        const w = textWidth(ctx, formatValue(member.values[f.id]));
-        statSize = Math.min(statSize, base * (cellW / Math.max(w, 1)));
+      let fit = base;
+      if (rowWidth(row, base) > CW) {
+        let lo = 0, hi = base;
+        for (let k = 0; k < 24; k++) {
+          const mid = (lo + hi) / 2;
+          if (rowWidth(row, mid) <= CW) lo = mid;
+          else hi = mid;
+        }
+        fit = lo;
       }
+      statSize = Math.min(statSize, fit);
     }
+  }
+
+  /**
+   * Where each cell of a run of stat rows goes. A row is spread across the
+   * card: the first cell at the left margin, the last ending at the right
+   * margin, equal space between. Rows with the same number of cells share
+   * columns, so they line up. → per row, the x of each cell.
+   */
+  function rowPositions(rows) {
+    const spread = (widths) => {
+      const gap = (CW - widths.reduce((a, w) => a + w, 0)) / Math.max(widths.length - 1, 1);
+      const xs = [];
+      let x = X0;
+      for (const w of widths) { xs.push(x); x += w + gap; }
+      return { xs, gap };
+    };
+    const shared = new Map(); // cells in a row → column widths
+    for (const row of rows) {
+      const ws = row.map((f) => cells.get(f.id)(statSize));
+      const prev = shared.get(row.length);
+      shared.set(row.length, prev ? prev.map((w, i) => Math.max(w, ws[i])) : ws);
+    }
+    return rows.map((row) => {
+      if (row.length === 1) return [X0];
+      const cols = spread(shared.get(row.length));
+      if (cols.gap >= gapX) return cols.xs;
+      return spread(row.map((f) => cells.get(f.id)(statSize))).xs; // can't line up: spread this row alone
+    });
   }
 
   let i = 0;
@@ -604,10 +656,12 @@ function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
       // A run of consecutive stat-like fields becomes a grid.
       const run = [];
       while (i < visible.length && isStatLike(visible[i])) run.push(visible[i++]);
-      const cap = capRatio(ctx, nf.family, nf.weight) * statSize;
-      const measured = statRows(run).map((row) => ({
+      const cap = numCap * statSize;
+      const rows = statRows(run);
+      const xs = rowPositions(rows);
+      const measured = rows.map((row, r) => ({
         row,
-        cellW: (CW - gapX * (row.length - 1)) / row.length,
+        xs: xs[r],
         size: statSize,
         cap,
         h: lm.cap + lm.gap + cap,
@@ -619,7 +673,7 @@ function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
           let top = y;
           for (const r of measured) {
             r.row.forEach((f2, c) => {
-              const x = X0 + c * (r.cellW + gapX);
+              const x = r.xs[c];
               const vt = drawLabel(ctx, f2.label, x, top, st, s);
               const v = String(member.values[f2.id]).trim();
               if (f2.type === 'emoji') {
@@ -645,25 +699,59 @@ function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
   return blocks;
 }
 
-/** Measure the stub: equal columns on the body's 3-up grid, one value size shared by every column. */
+/**
+ * Where the stub's slots go. Each slot is as wide as its label (or its emoji
+ * tile, if that's wider). The first starts at the left margin, the last ends at
+ * the right margin, and the space between neighbours is equal, so slots with
+ * long and short labels still look evenly spread. Labels are the same on every
+ * card, so the slots sit in the same place on every card.
+ * → [{ x, w, lo, hi }]: label x, slot width, and how far its value may spread.
+ */
+function stubSlots(ctx, fields) {
+  const n = fields.length;
+  if (!n) return [];
+  const spans = fields.map((f) => labelSpan(ctx, f.label, 1));
+  const widths = fields.map((f, i) => Math.max(spans[i].r - spans[i].l, f.type === 'emoji' ? TILE : 0));
+  const total = widths.reduce((a, w) => a + w, 0);
+  let gap = n > 1 ? (CW - total) / (n - 1) : 0;
+  let starts;
+  if (n > 1 && gap < SP.statCol) {
+    // Labels too long to spread out: fall back to equal columns.
+    gap = SP.statCol;
+    const colW = (CW - gap * (n - 1)) / n;
+    starts = fields.map((_, i) => X0 + i * (colW + gap));
+    widths.forEach((w, i) => { widths[i] = Math.min(w, colW); });
+  } else {
+    starts = [];
+    let x = X0;
+    for (const w of widths) { starts.push(x); x += w + gap; }
+  }
+  return fields.map((_, i) => ({
+    x: starts[i] - spans[i].l, // the label's ink starts exactly at the slot's edge
+    w: widths[i],
+    lo: i === 0 ? X0 : starts[i] - gap / 2,
+    hi: i === n - 1 ? X1 : starts[i] + widths[i] + gap / 2,
+  }));
+}
+
+/** Measure the stub: evenly spread slots, one value size shared by every slot. */
 function layoutStub(ctx, project, member, font) {
   const fields = stubFields(project);
-  const gap = SP.statCol;
-  const cols = Math.max(fields.length, 1);
-  const colW = (CW - gap * (cols - 1)) / cols;
+  const slots = stubSlots(ctx, fields);
   const nf = numFont(font);
   const base = 40, subBase = 32;
   let size = base, subSize = subBase;
-  for (const f of fields) {
-    if (f.type === 'emoji') continue;
+  fields.forEach((f, i) => {
+    if (f.type === 'emoji') return;
+    const room = slots[i].hi - slots[i].lo;
     const { main, sub } = splitStubValue(member.values?.[f.id]);
     setFont(ctx, { ...nf, size: base });
-    if (main) size = Math.min(size, base * (colW / Math.max(textWidth(ctx, formatValue(main)), 1)));
+    if (main) size = Math.min(size, base * (room / Math.max(textWidth(ctx, formatValue(main)), 1)));
     setFont(ctx, { family: SERIF, style: 'italic', size: subBase, tracking: -0.005 });
-    if (sub) subSize = Math.min(subSize, subBase * (colW / Math.max(textWidth(ctx, sub), 1)));
-  }
+    if (sub) subSize = Math.min(subSize, subBase * (room / Math.max(textWidth(ctx, sub), 1)));
+  });
   const cap = capRatio(ctx, nf.family, nf.weight) * size;
-  return { fields, colW, gap, nf, size, cap, subSize, subGap: subSize * 1.35 };
+  return { fields, slots, nf, size, cap, subSize, subGap: subSize * 1.35 };
 }
 
 export function layoutCard(ctx, project, member, emojiImages = null) {
@@ -845,12 +933,15 @@ function drawTile(ctx, x, y, size, accent, R, emojiImg, emojiText, fallback, k) 
     ctx.fillStyle = g;
     ctx.fillRect(x, y, size, size);
   }
-  // Dark core, like the glass app-icon references.
+  // Dark core, like the glass app-icon references. It sits close behind the
+  // emoji, is tinted with the tile's own colour (black reads as a grey smudge
+  // on a bright tile) and fades out wide on an eased curve, so it reads as
+  // soft depth with no edge.
   ctx.globalCompositeOperation = 'multiply';
-  const cx = x + size * (0.35 + R() * 0.3), cy = y + size * (0.3 + R() * 0.3);
-  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.55);
-  core.addColorStop(0, 'rgba(10,6,20,0.85)');
-  core.addColorStop(1, 'rgba(10,6,20,0)');
+  const cx = x + size * (0.44 + R() * 0.12), cy = y + size * (0.46 + R() * 0.1);
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.8);
+  const coreCol = mix(accent, '#0a0614', 0.5);
+  for (const [t, a] of easedFalloff(0.42)) core.addColorStop(t, rgba(coreCol, a));
   ctx.fillStyle = core;
   ctx.fillRect(x, y, size, size);
   ctx.globalCompositeOperation = 'source-over';
@@ -869,36 +960,75 @@ function drawTile(ctx, x, y, size, accent, R, emojiImg, emojiText, fallback, k) 
 
   const e = size * 0.58;
   const ex = x + (size - e) / 2, ey = y + (size - e) / 2;
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.4)';
-  ctx.shadowBlur = 16 * k;
-  ctx.shadowOffsetY = 6 * k;
+  // What sits on the tile, drawn at a horizontal offset (0 = in place).
+  let paint = null, shadow = 1;
   if (emojiImg) {
-    ctx.drawImage(emojiImg, ex, ey, e, e);
+    paint = (dx) => ctx.drawImage(emojiImg, ex + dx, ey, e, e);
   } else if (emojiText) {
-    setEmojiFont(ctx, e * 0.9);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(emojiText, x + size / 2, y + size / 2 + e * 0.04);
+    paint = (dx) => {
+      setEmojiFont(ctx, e * 0.9);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emojiText, x + size / 2 + dx, y + size / 2 + e * 0.04);
+    };
   } else if (fallback) {
-    ctx.shadowColor = 'rgba(0,0,0,0.25)';
-    setFont(ctx, { family: SERIF, style: 'italic', size: size * 0.46 });
-    ctx.fillStyle = onColor(accent);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    drawText(ctx, fallback, x + size / 2, y + size / 2);
+    shadow = 0.6;
+    paint = (dx) => {
+      setFont(ctx, { family: SERIF, style: 'italic', size: size * 0.46 });
+      ctx.fillStyle = onColor(accent);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawText(ctx, fallback, x + size / 2 + dx, y + size / 2);
+    };
   }
-  ctx.restore();
+  if (paint) {
+    // A soft, layered drop shadow: a wide, faint one tinted with the tile's
+    // own deep colour, plus a light contact shadow for definition. Each is cast
+    // from a copy drawn far off the canvas, so only the blur lands here and the
+    // emoji itself is drawn once, crisp.
+    const deep = mix(accent, '#0a0614', 0.82);
+    const layers = [
+      { c: rgba(deep, 0.28 * shadow), blur: 36, dy: 6 },
+      { c: rgba('#000000', 0.16 * shadow), blur: 7, dy: 2.5 },
+    ];
+    const OFF = 4000;
+    for (const ly of layers) {
+      ctx.save();
+      ctx.shadowColor = ly.c;
+      ctx.shadowBlur = ly.blur * k;
+      ctx.shadowOffsetX = OFF * k;
+      ctx.shadowOffsetY = ly.dy * k;
+      paint(-OFF);
+      ctx.restore();
+    }
+    ctx.save();
+    paint(0);
+    ctx.restore();
+  }
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 }
 
+/**
+ * Colour stops for a radial fade that starts at `peak` opacity and eases out
+ * to nothing (a smoothstep curve), so there's no visible edge where it ends.
+ */
+function easedFalloff(peak, steps = 8) {
+  const out = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    out.push([t, +(peak * u * u * (3 - 2 * u)).toFixed(4)]);
+  }
+  return out;
+}
+
 function drawPerforation(ctx, st) {
   ctx.save();
-  ctx.setLineDash([0.1, 13]);
+  ctx.setLineDash([PERF.dash, PERF.gap]);
   ctx.lineCap = 'round';
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = rgba(st.ink, 0.42);
+  ctx.lineWidth = PERF.width;
+  ctx.strokeStyle = rgba(st.ink, PERF.alpha);
   ctx.beginPath();
   ctx.moveTo(T.x + NOTCH + 18, PERF_Y);
   ctx.lineTo(T.x + T.w - NOTCH - 18, PERF_Y);
@@ -911,19 +1041,17 @@ function drawStub(ctx, project, member, L, assets, R, k) {
   const { stub } = L;
   const bottom = T.y + T.h;
 
-  // Slots: label on top, value centred under it, on the same column grid as the body.
+  // Slots: label on top, value centred under it, spread evenly across the stub.
   const labelTop = PERF_Y + 54;
   stub.fields.forEach((f, c) => {
-    const x = X0 + c * (stub.colW + stub.gap);
+    const { x, lo, hi } = stub.slots[c];
     const valueTop = drawLabel(ctx, f.label, x, labelTop, st, 1);
     const raw = String(member.values?.[f.id] ?? '').trim();
     // Centre each value on its label. One wider than its label may lean into
-    // the gap on its left, but never past the side padding or its column's
-    // right edge, so neighbours always keep half a gap between them.
+    // half the gap on either side, but never past the side padding, so
+    // neighbours always keep space between them.
     const lab = labelSpan(ctx, f.label, 1);
     const mid = x + (lab.l + lab.r) / 2;
-    const lo = c === 0 ? X0 : x - stub.gap / 2;
-    const hi = x + stub.colW;
     const centreOn = (w) => clamp(mid, lo + w / 2, Math.max(lo + w / 2, hi - w / 2));
     // Left-aligned x that centres this text's ink, in the current font.
     const textX = (text) => {
@@ -935,7 +1063,11 @@ function drawStub(ctx, project, member, L, assets, R, k) {
       const img = assets.emoji?.get(f.id) || null;
       const text = img || isImageValue(raw) || customEmojiUrl(raw) ? '' : raw;
       const yearTag = ev.year ? `’${String(ev.year).slice(-2)}` : '♥';
-      drawTile(ctx, centreOn(TILE) - TILE / 2, valueTop, TILE, member.accent, R, img, text, yearTag, k);
+      // The tile is centred in its slot: under the label, or level with its
+      // left edge when the label is the narrower of the two.
+      const slotMid = x + lab.l + stub.slots[c].w / 2;
+      const tx = clamp(slotMid, lo + TILE / 2, Math.max(lo + TILE / 2, hi - TILE / 2)) - TILE / 2;
+      drawTile(ctx, tx, valueTop, TILE, member.accent, R, img, text, yearTag, k);
       return;
     }
 
@@ -982,7 +1114,9 @@ function drawStub(ctx, project, member, L, assets, R, k) {
  * (glass, photo field, perforation, edge) without any text or stub contents.
  * Returns geometry the editor uses for drag-to-reposition.
  */
-export function drawCard(canvas, { project, member, assets = {}, scale = 1, blank = false }) {
+export function drawCard(canvas, { project: shared, member, assets = {}, scale = 1, blank = false }) {
+  // Each card can have its own style and event text on top of the shared ones.
+  const project = cardProject(shared, member);
   const k = scale;
   const W = Math.round(CARD_W * k), H = Math.round(CARD_H * k);
   if (canvas.width !== W) canvas.width = W;
@@ -1084,6 +1218,7 @@ export function drawCard(canvas, { project, member, assets = {}, scale = 1, blan
 export const geometry = Object.freeze({
   width: CARD_W, height: CARD_H, radius: T.r, pad: PAD, notch: NOTCH, stubHeight: STUB_H,
   perforationY: PERF_Y, contentWidth: CW, nameSize: NAME_BASE, tile: TILE, spacing: SP,
+  perforation: { ...PERF, inset: NOTCH + 18 },
 });
 
 export { ticketPath, squircle, drawTile, getNoise, seeded, hash };

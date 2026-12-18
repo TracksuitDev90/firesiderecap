@@ -37,8 +37,8 @@ The studio starts with one card for each of this year's 35 members, with their v
 filled in (the list is `ROSTER` in `src/state.js`).
 
 **Start fresh** (at the bottom of the Members list) deletes every card, photo, stat and field and
-puts those 35 cards back, keeping your Style settings. Use it whenever things get messy, then
-import the CSV again.
+puts those 35 cards back, keeping the shared style (style changed on single cards goes with the
+cards). Use it whenever things get messy, then import the CSV again.
 
 1. **Fields tab:** the cards use the default fields: vibes, messages sent, voice hours, level rank,
    most mentioned, and the stub's top emoji, most active during and longest streak.
@@ -64,13 +64,18 @@ everyone needs every stat.
 
 | Type | Looks like | Input |
 | --- | --- | --- |
-| **Stat** | Big number in the accent colour. Consecutive stats sit side by side (up to 3 per row). Tick **Own row** to give one a row to itself. Every number on a card is the same size. | `20408` shows as `20,408`. Short text like `#30` or `211 days` works too. |
+| **Stat** | Big number in the accent colour. Consecutive stats sit side by side (up to 3 per row), spread across the card: the first at the left, the last ending at the right. Tick **Own row** to give one a row to itself. Every number on a card is the same size. | `20408` shows as `20,408`. Short text like `#30` or `211 days` works too. |
 | **Quote** | Italic serif line, with smart quotes added automatically. | `aurora's mom, monster fueled top ramen champion` |
 | **Ranked list** | Names with small accent-coloured counts. | `Cody (143), Devon (77), Safoof (47)`, comma or line separated |
 | **Emoji** | A glass tile in the stub, or inline with the stats in the body. | Paste an emoji (rendered with Twemoji, same as Discord) or **Upload** a custom server emoji. |
 
 The card lays itself out from top to bottom in field order, and scales everything down when a card
 has lots of stats. Long names wrap onto two lines.
+
+With the default fields, **Messages sent** and **Level rank** share a row (the rank across from the
+big number), and **Voice hours** has the row below to itself. Projects saved before this layout are
+rearranged to it when they open, as long as those three stats are still next to each other in the
+Fields tab. Only the order and the *Own row* ticks change, never the cards or their values.
 
 ### The ticket stub
 
@@ -82,8 +87,10 @@ Every card has the same three slots below the perforation:
 | 2 | Most active during | `October / Fridays` shows *October* big and *Fridays* small underneath |
 | 3 | Longest streak | `42 days`, or `42 / days` for a big *42* with *days* small underneath |
 
-Each label sits at the left of its column and the value is centred under it. A blank slot shows a
-quiet dash, so the three columns stay put on every card.
+The slots are spread evenly: the first starts at the left margin, the last ends at the right margin,
+and the gaps between them are equal, so a long label in the middle doesn't crowd the last one. Each
+value is centred under its label. A blank slot shows a quiet dash, so the slots stay put on every
+card.
 
 The stub is set in the Fields tab: **In stub** on a stat or emoji field moves it below the
 perforation (up to three, left to right; extra ones go back in the body). Older projects are
@@ -181,9 +188,22 @@ the image host allows it.
 ## Style options
 
 Style tab: the event title, year, an optional top-right tag, and the fine print (`{name}` is
-replaced by the member's name). There's also a display font, name size (applies to every card),
-photo treatment (duotone, black & white, halftone, natural), film grain, chromatic aura, glow behind
-glass, glass see-through, base colours, and export size.
+replaced by the member's name). There's also a display font, name size, photo treatment (duotone,
+black & white, halftone, natural), film grain, chromatic aura, glow behind glass, glass see-through,
+base colours, and export size.
+
+**Style is set card by card.** Everything in the Style tab changes only the card that's open, and a
+dot marks each setting changed on that card. Cards with style of their own say **own style** in the
+member list. To use a setting on every card:
+
+- **Apply to all cards** on a section (Event text, Type, Photo treatment, Texture & glass, Colours)
+  copies that section from the open card to every card.
+- **Apply whole style to all cards** copies all of it.
+- **Reset this card** undoes the changes made on the open card, so it uses the shared look again.
+
+The shared look is what new cards get, and what every card uses for a setting it hasn't changed.
+Export size is the same for every card. **Reset every card's style** puts fonts, colours and effects
+back to the defaults on all cards, and keeps the event text.
 
 "Behind glass" and "Glow behind glass" are what the see-through glass sits on. They're painted
 inside the ticket only, so the export stays transparent around it.

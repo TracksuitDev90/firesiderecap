@@ -90,6 +90,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .btn.danger { color: var(--danger); }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
 .btn.small { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+.btn.tiny { height: 24px; padding: 0 8px; gap: 6px; font-size: 11px; border-radius: 7px; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+.btn.tiny:hover { color: var(--ink); }
 .btn.block { width: 100%; justify-content: center; }
 .btn[disabled] { opacity: 0.5; pointer-events: none; }
 
@@ -595,6 +597,25 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .data-row.is-unlinked select { border-color: color-mix(in srgb, #ffc35a 55%, transparent); }
 .data-row.is-unlinked .data-note b { color: #ffc35a; font-weight: 600; }
 .member-meta .no-row { font-weight: 500; color: #ffc35a; }
+.member-meta .own-style { font-weight: 500; color: var(--m-accent); }
+
+/* Style tab: settings are per card. A dot marks one changed on this card only. */
+.lbl { font-weight: inherit; }
+.field.is-own > span { color: var(--ink); }
+.field.is-own .lbl::after,
+.own-dot {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+.own-dot { margin: 0 7px 0 0; }
+.style-scope .note { margin: 0 0 10px; }
+.scope-row { margin-bottom: 12px; font-size: 12.5px; color: var(--ink-2); }
 
 /* ------------------------------------------------------------- toast -- */
 

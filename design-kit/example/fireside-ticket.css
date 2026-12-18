@@ -173,14 +173,16 @@
   margin: calc(-7 * var(--u)) 0 calc(-13 * var(--u)) -0.02em; /* space measured baseline to baseline */
 }
 
+/* Each row of stats is spread edge to edge: the first at the left, the last
+   ending at the right, equal space between. --row gives a stat a row of its own. */
 .fs-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   column-gap: calc(var(--fs-space-stat-col) * var(--u));
   row-gap: calc(var(--fs-space-stat-row) * var(--u));
 }
-.fs-stats--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.fs-stat--row { grid-column: 1 / -1; }
+.fs-stat--row { flex-basis: 100%; }
 .fs-stat__value {
   display: block;
   font: 800 calc(var(--fs-stat-size) * var(--u)) / 0.74 var(--fs-font-display);
@@ -210,16 +212,18 @@
 
 /* -------------------------------------------------------------- stub -- */
 
+/* The three slots are spread edge to edge with equal gaps, so a long label in
+   the middle doesn't crowd the last one. */
 .fs-stub {
   position: absolute;
   left: calc(var(--fs-pad) * var(--u));
   right: calc(var(--fs-pad) * var(--u));
   top: calc((var(--fs-perforation-y) + 52) * var(--u));
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  justify-content: space-between;
   column-gap: calc(var(--fs-space-stat-col) * var(--u));
 }
-/* Each slot is as wide as its label, and its value is centred under the label.
+/* Each slot is as wide as its label (or its tile), and its value is centred under the label.
    Values take no width of their own, so one wider than its label spills evenly
    to both sides instead of pushing the label over. */
 .fs-stub > * {

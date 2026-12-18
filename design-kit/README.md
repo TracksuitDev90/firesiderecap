@@ -68,8 +68,9 @@ Sizes in `tokens.css` have no units, because they're card pixels: multiply by yo
     calc(3.15 * var(--u)) calc(1.75 * var(--u)) calc(10.5 * var(--u)) color-mix(in srgb, var(--fs-aura-b) 50%, transparent);
   ```
 - **Grain goes over everything.** `textures/grain.png` tiled with `mix-blend-mode: overlay` at 22%, plus the same texture with `screen` at 3.4%. After the text, add one more pass at 30% of that so the type sits in the same film. The blank tickets in `tickets/` have no grain, so add it on top.
-- **Space generously.** Label to value 20, block to block 58, stat rows 48 apart, columns 40 apart, 72 above the perforation, 68 side padding. The name sits about 100 above the first label.
-- **The stub has three equal columns:** top emoji on a glass tile, most active during, and longest streak. Each label sits at the left of its column, and its value is centred under the label. A slot with no value shows a short faint dash, so the columns line up across every card.
+- **Space generously.** Label to value 20, block to block 58, stat rows 48 apart, at least 40 between stats in a row, 72 above the perforation, 68 side padding. The name sits about 100 above the first label.
+- **Rows of stats are spread edge to edge.** The first stat starts at the left padding and the last ends at the right padding, so Level rank sits across from Messages sent, and Voice hours has the row below to itself.
+- **The stub has three evenly spaced slots:** top emoji on a glass tile, most active during, and longest streak. The first starts at the left padding, the last ends at the right padding, and the gaps between them are equal. Each value is centred under its label. A slot with no value shows a short faint dash, so the slots sit in the same place on every card.
 
 ### Layer order, back to front
 
@@ -91,7 +92,7 @@ All in card pixels.
 | Card | 1000 × 1440, exported as a transparent PNG of just the ticket |
 | Corner radius | 44 |
 | Side padding | 68 (content width 864) |
-| Perforation | y = 1120: 4 px dots, 13 px apart, ink at 42% |
+| Perforation | y = 1120: short round dashes 6 px thick (9 px long), 19 px apart, ink at 60% |
 | Side notches | radius 30, centred on the perforation |
 | Stub | 320 tall, labels at y = 1174, fine print along the foot |
 | Scalloped foot | radius 6, about 24 apart |

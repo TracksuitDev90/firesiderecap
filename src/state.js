@@ -1,5 +1,6 @@
 // Project data model + defaults. A "project" is one year's recap: the event
-// details, shared style, the field schema, and every member's values.
+// details, the shared style, the field schema, and every member's values (plus
+// any style settings changed on that member's card only).
 
 import { nameKey } from './paste.js';
 
@@ -59,7 +60,7 @@ export const IMAGE_STYLES = {
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
-export const PROJECT_VERSION = 4;
+export const PROJECT_VERSION = 5;
 
 /**
  * Who gets a card this year, and their voice hours (those come from a different
@@ -116,16 +117,40 @@ function stubDefaults() {
 /** Stub labels from earlier versions, and what they're called now. */
 const RENAMED_STUB = { 'most active': 'Most active during', 'to be decided': 'Longest streak' };
 
-/** The fields every card starts with, top to bottom. */
+/**
+ * The fields every card starts with, top to bottom. Messages sent and Level
+ * rank share a row (rank across from the big number); Voice hours gets its own.
+ */
 function defaultFields() {
   return [
     { id: uid(), label: 'This year your vibes were', type: 'quote' },
-    { id: uid(), label: 'Messages sent', type: 'stat', wide: true },
-    { id: uid(), label: 'Voice hours', type: 'stat' },
+    { id: uid(), label: 'Messages sent', type: 'stat' },
     { id: uid(), label: 'Level rank', type: 'stat' },
+    { id: uid(), label: 'Voice hours', type: 'stat', wide: true },
     { id: uid(), label: 'Most mentioned', type: 'list' },
     ...stubDefaults(),
   ];
+}
+
+/**
+ * v4 → v5: Level rank moves up beside Messages sent, and Voice hours takes the
+ * row below on its own. Only the order and the "Own row" ticks change; field ids
+ * and every card's values stay as they are. Skipped if those three stats aren't
+ * next to each other (someone arranged the fields by hand).
+ */
+function pairRankWithMessages(fields) {
+  const find = (label) => fields.findIndex((f) => canonicalLabel(f.label) === label && f.type === 'stat' && !f.stub);
+  const at = ['messages sent', 'level rank', 'voice hours'].map(find);
+  if (at.some((i) => i < 0)) return fields;
+  const first = Math.min(...at);
+  if (Math.max(...at) - first !== 2) return fields;
+  const [messages, rank, voice] = at.map((i) => ({ ...fields[i] }));
+  delete messages.wide;
+  delete rank.wide;
+  voice.wide = true;
+  const out = fields.slice();
+  out.splice(first, 3, messages, rank, voice);
+  return out;
 }
 
 /**
@@ -253,6 +278,26 @@ function normalizeDataset(d) {
   };
 }
 
+/** Style settings a card can have its own value for: everything but the export size. */
+export const CARD_STYLE_KEYS = ['displayFont', 'nameScale', 'imageStyle', 'imageStrength', 'grain', 'aura', 'glow',
+  'glass', 'bg', 'ticket', 'ink', 'muted'];
+/** Event text a card can have its own version of. */
+export const CARD_EVENT_KEYS = ['title', 'subtitle', 'year', 'admit', 'finePrint'];
+
+/**
+ * The project as one card sees it. project.style and project.event are the
+ * shared look (what new cards get); member.style and member.event hold the
+ * settings changed on that card only, which win.
+ */
+export function cardProject(project, member) {
+  if (!member?.style && !member?.event) return project;
+  return {
+    ...project,
+    style: { ...project.style, ...member.style },
+    event: { ...project.event, ...member.event },
+  };
+}
+
 export function blankMember(accent = ACCENTS[0].hex) {
   return {
     id: uid(),
@@ -291,6 +336,14 @@ export function normalizeProject(p) {
   for (const m of out.members) {
     if (!out.dataset || !m.dataKey) { delete m.dataKey; delete m.dataPick; }
     if (!m.dataFilled || typeof m.dataFilled !== 'object') delete m.dataFilled;
+    // The card's own style and event text, on top of the shared ones.
+    for (const [part, keys] of [['style', CARD_STYLE_KEYS], ['event', CARD_EVENT_KEYS]]) {
+      const own = m[part] && typeof m[part] === 'object'
+        ? Object.fromEntries(Object.entries(m[part]).filter(([k]) => keys.includes(k)))
+        : {};
+      if (Object.keys(own).length) m[part] = own;
+      else delete m[part];
+    }
   }
   if (!out.members.length) out.members = [blankMember()];
   if (!out.members.some((m) => m.id === out.activeId)) out.activeId = out.members[0].id;
@@ -322,6 +375,8 @@ export function normalizeProject(p) {
   // v3 → v4: cards are the roster only, with the default fields. A CSV import used
   // to add a card for every row and a field for every column; the extras go.
   if ((Number(p.version) || 1) < 4) Object.assign(out, trimToRoster(out));
+  // v4 → v5: Level rank sits across from Messages sent. Cards and values untouched.
+  if ((Number(p.version) || 1) < 5) out.fields = pairRankWithMessages(out.fields);
   out.version = PROJECT_VERSION;
   // Retired settings: the serial number and JPEG export (cards are transparent PNGs now).
   delete out.event.serialPrefix;
