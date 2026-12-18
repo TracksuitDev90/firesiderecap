@@ -36,6 +36,10 @@ Everything you enter autosaves in your browser. Nothing is uploaded anywhere.
 The studio starts with one card for each of this year's 35 members, with their voice hours already
 filled in (the list is `ROSTER` in `src/state.js`).
 
+**Start fresh** (at the bottom of the Members list) deletes every card, photo, stat and field and
+puts those 35 cards back, keeping your Style settings. Use it whenever things get messy, then
+import the CSV again.
+
 1. **Fields tab:** the cards use the default fields: vibes, messages sent, voice hours, level rank,
    most mentioned, and the stub's top emoji, most active during and longest streak.
 2. **Spreadsheet:** download a CSV with a column per field. Fill it in from Statbot and your XP bot
