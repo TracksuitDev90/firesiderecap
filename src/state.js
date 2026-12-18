@@ -141,10 +141,12 @@ const FIELD_ALIASES = {
     'total voice hours'],
   'level rank': ['rank', 'xp rank', 'server rank', 'leaderboard rank', 'leaderboard position', 'level ranking'],
   'most mentioned': ['mentions', 'mentioned', 'top mentions', 'most mentions', 'top mentioned', 'most mentioned users',
-    'most mentioned people'],
+    'most mentioned people', 'most mentioned user', 'top mentioned users', 'top mentioned people'],
   'top emoji': ['emoji', 'emojis', 'top emojis', 'favorite emoji', 'favourite emoji', 'fav emoji', 'most used emoji'],
   'most active during': ['most active', 'most active month', 'most active time', 'active during'],
-  'longest streak': ['streak', 'to be decided', 'best streak', 'message streak', 'longest message streak'],
+  'longest streak': ['streak', 'to be decided', 'best streak', 'message streak', 'longest message streak',
+    'longest streak days', 'longest streak in days', 'streak days', 'best streak days', 'longest daily streak',
+    'daily streak', 'longest activity streak', 'longest chat streak', 'max streak', 'longest streak day'],
 };
 
 /** Comparable form of a label or CSV header: case, accents and punctuation ignored. */
@@ -213,6 +215,41 @@ export function defaultProject() {
     fields,
     members,
     activeId: members[0].id,
+    // The last imported spreadsheet, one entry per person (see dataset.js). Cards
+    // link to a person with member.dataKey.
+    dataset: null,
+  };
+}
+
+/** The voice hours the roster gives a card name, or ''. */
+export function rosterVoice(name) {
+  const k = nameKey(name);
+  return (k && ROSTER.find((r) => nameKey(r.name) === k)?.voice) || '';
+}
+
+/** A stored spreadsheet from a project file, checked, or null. */
+function normalizeDataset(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.people) || !Array.isArray(d.sources)) return null;
+  const str = (v) => String(v ?? '');
+  const people = d.people
+    .filter((x) => x && x.key)
+    .map((x) => ({
+      key: str(x.key),
+      name: str(x.name || x.key),
+      ...(x.user ? { user: str(x.user) } : {}),
+      ...(x.accent ? { accent: str(x.accent) } : {}),
+      ...(x.avatar ? { avatar: str(x.avatar) } : {}),
+      values: Object.fromEntries(Object.entries(x.values || {}).map(([k, v]) => [k, str(v)])),
+      lists: Object.fromEntries(Object.entries(x.lists || {})
+        .filter(([, v]) => Array.isArray(v))
+        .map(([k, v]) => [k, v.filter(Array.isArray).map(([n, c]) => [str(n), str(c)])])),
+    }));
+  if (!people.length) return null;
+  return {
+    fileName: str(d.fileName || 'spreadsheet.csv'),
+    importedAt: d.importedAt || null,
+    sources: d.sources.filter((s) => s && s.fieldId).map((s) => ({ fieldId: str(s.fieldId), from: str(s.from) })),
+    people,
   };
 }
 
@@ -250,6 +287,11 @@ export function normalizeProject(p) {
     fields: Array.isArray(p.fields) ? p.fields.filter((f) => f && f.id && FIELD_TYPES[f.type]) : d.fields,
     members: p.members.map((m) => ({ ...blankMember(), ...m, values: { ...(m.values || {}) } })),
   };
+  out.dataset = normalizeDataset(p.dataset);
+  for (const m of out.members) {
+    if (!out.dataset || !m.dataKey) { delete m.dataKey; delete m.dataPick; }
+    if (!m.dataFilled || typeof m.dataFilled !== 'object') delete m.dataFilled;
+  }
   if (!out.members.length) out.members = [blankMember()];
   if (!out.members.some((m) => m.id === out.activeId)) out.activeId = out.members[0].id;
 

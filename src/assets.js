@@ -80,6 +80,12 @@ export function twemojiCode(emoji) {
 
 export const isImageValue = (v) => /^(data:image\/|https?:\/\/|blob:)/i.test(String(v || '').trim());
 
+/** A custom server emoji as Discord writes it (`<:name:id>`, `<a:name:id>` if animated) → its image on Discord's CDN, or ''. */
+export function customEmojiUrl(v) {
+  const m = String(v || '').trim().match(/^<a?:\w+:(\d{5,25})>$/);
+  return m ? `https://cdn.discordapp.com/emojis/${m[1]}.png?size=128` : '';
+}
+
 const emojiCache = new Map();
 
 /**
@@ -91,6 +97,7 @@ export function loadEmoji(value) {
   const v = String(value || '').trim();
   if (!v) return Promise.resolve(null);
   if (isImageValue(v)) return loadImage(v);
+  if (customEmojiUrl(v)) return loadImage(customEmojiUrl(v));
   const g = firstGrapheme(v);
   if (!g || /^[\p{L}\p{N}\p{P}\s]+$/u.test(g)) return Promise.resolve(null);
   const code = twemojiCode(g);

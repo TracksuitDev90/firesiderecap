@@ -42,11 +42,13 @@ import the CSV again.
 
 1. **Fields tab:** the cards use the default fields: vibes, messages sent, voice hours, level rank,
    most mentioned, and the stub's top emoji, most active during and longest streak.
-2. **Spreadsheet:** download a CSV with a column per field. Fill it in from Statbot and your XP bot
-   (Google Sheets, Excel and Numbers all work), or use the bot's own export as it is.
-3. **Import CSV:** fills in the cards that are already there. Only the default fields are filled, and
-   only for the people on the list: everyone else in the spreadsheet, and any other columns, are
-   skipped. You can re-import after fixing a number.
+2. **Spreadsheet:** use the stats bot's export as it is (like `all_users.csv`), or download a CSV
+   with a column per field and fill it in (Google Sheets, Excel and Numbers all work).
+3. **Import CSV:** a window shows which columns fill which field and which person goes on each card.
+   Names that match are done. Cards marked **Check** are guesses, and cards marked **No row** need
+   you to pick who they are, for someone whose Discord name is nothing like their card's. Then **Fill in**. Only the
+   cards and fields that are already there get filled. You can change any card's row later in its
+   Card tab (see [Linking a card to a row](#linking-a-card-to-a-row)).
 4. **Voice hours:** already on the cards. To change them, click **Voice hours** and paste a list of
    names and hours. Each line is matched to the right card for you (see below).
 5. **Photos:** click through each member and drag their avatar onto the preview. Drag the photo on
@@ -116,19 +118,32 @@ same paste at any other stat field, such as Longest streak.
 
 ## CSV format
 
-The first row is headers. A `name` column is required (`username`, `display name` and `nickname`
-work too; with more than one, the one that matches more cards is used). `accent` (a hex colour like
-`#ff4d1f`) and `avatar_url` are optional. Every other column is matched to a field by its label
-(case insensitive), or by a common other name for it, such as `Total messages` or `Messages` for
-*Messages sent*, `Vibes` for *This year your vibes were*, `Rank` for *Level rank*, `Emoji` for *Top
-emoji*, `Most active` for *Most active during* and `Streak` for *Longest streak*.
+The first row is headers. Columns are matched to fields by their label (case, spaces and `_` don't
+matter), by a common other name for them, or by the patterns a stats bot's export uses:
 
-**Importing never adds cards or fields.** A column that doesn't match a field is skipped, and so is
-a row that doesn't match a card. Names are matched the same way as voice hours: exact names first,
-then close ones like `safoof99` for *Safoof* or `Spiral` for *Sprial*. After an import, a message
-lists the close matches worth a check, the cards the spreadsheet had no row for, and how many people
-and columns were skipped. To bring in a stat that isn't on the cards, add the field in the Fields tab
-first.
+| Field | Filled from |
+| --- | --- |
+| Name on the card | `display_name` (or `name`, `nickname`) and `username`: both are used to find each card's row |
+| This year your vibes were | `vibe` or `vibes` |
+| Messages sent | `messages_sent`, `total messages`, `messages` |
+| Voice hours | `voice_hours`. `107.0` comes in as `107` |
+| Level rank | `level rank`, `rank`, `xp rank` |
+| Most mentioned | `top_mentioned_1`, `_2`, `_3` with their `_count` columns, shown as `Cody (143), Devon (77), Safoof (47)` |
+| Top emoji | `top_emoji_1` (or `top emoji`, `emoji`). Custom server emoji like `<:name:123456789>` load from Discord |
+| Most active during | `most_active_month` + `most_active_weekday`, shown as *March* with *Tuesdays* underneath |
+| Longest streak | `longest_streak_days` (or `streak`), shown as `42 days` |
+
+`accent` (a hex colour like `#ff4d1f`) and `avatar_url` are optional. Every other column is
+skipped, and **importing never adds cards or fields.** The import window lists what fills each field,
+which fields the file doesn't have (they're left as they are), and who is in the spreadsheet but on
+no card. To bring in a stat that isn't on the cards, add the field in the Fields tab first.
+
+Names in **Most mentioned** are shown as the name on that person's card once their card is linked to
+their row, so a seasonal display name doesn't end up on someone else's card. People without a card
+keep their Discord name.
+
+The studio's own spreadsheet (the **Spreadsheet** button) uses the field labels as headers, so it
+imports straight back:
 
 ```csv
 name,accent,avatar_url,This year your vibes were,Messages sent,Level rank,Most mentioned,Top emoji,Most active during,Longest streak
@@ -136,14 +151,29 @@ Anette,#ff4d1f,,"aurora's mom, monster fueled top ramen champion",20408,#30,"Cod
 Cody,,,certified night owl,15230,#12,"Anette (143)",🔥,December / Saturdays,211 days
 ```
 
-Importing only changes the columns that are in the CSV, and a blank cell leaves that value as it is,
-so re-importing never wipes voice hours you pasted in. Older spreadsheets with a *Most active* or
-*To be decided* column still land in the renamed fields.
+A blank cell leaves that value as it is, so re-importing never wipes voice hours you pasted in.
+Older spreadsheets with a *Most active* or *To be decided* column still land in the renamed fields.
 
-Projects saved before this change, where an import added a card for every row and a field for every
-column, are cleaned up when they open: one card for each person on the list (keeping their photo and
-colour), only the default fields, and the voice hours from the list. Import the CSV again to fill in
-the rest.
+### Linking a card to a row
+
+Each card fills in from one person's row. On import, a card is linked to the row with the same
+name: display name or username, ignoring case, accents, emoji and small typos (`safoof99` for
+*Safoof*). For the cards left over, if exactly one card and one row have the same voice
+hours, they're suggested as a pair to check. Anyone else is marked **No row**.
+
+To link a card by hand, open it and pick the person under **Card → Spreadsheet row**. The list shows
+each person's display name and username, and who is already on another card. Picking someone who
+is on another card moves them. **Match every card…** opens the import window again, with the
+spreadsheet you imported last. Cards without a row say **no row** in the member list.
+
+Linking fills in every field the spreadsheet has. If you type over a value afterwards, your text is
+kept until you pick a row for that card again or import again. The spreadsheet is saved with the
+project (only the columns the cards use), and **Start a new year** clears it.
+
+Projects saved before the import kept cards to the member list, where an import added a card for
+every row and a field for every column, are cleaned up when they open: one card for each person on
+the list (keeping their photo and colour), only the default fields, and the voice hours from the
+list. Import the CSV again to fill in the rest.
 
 For photos, uploading or dragging files in is the most reliable. Loading from a URL only works when
 the image host allows it.
@@ -169,10 +199,11 @@ index.html          editor shell
 styles/app.css      editor UI
 styles/fonts.css    self-hosted @font-face rules
 src/render.js       the card: canvas layout + drawing (preview = export)
-src/main.js         editor: state, inspector, CSV, export, drag-to-frame
+src/main.js         editor: state, inspector, import window, export, drag-to-frame
 src/state.js        data model, defaults, palettes, font presets
 src/assets.js       image + Twemoji loading
 src/color.js        colour utilities + accent extraction
+src/dataset.js      imported spreadsheet: columns → fields, linking cards to rows
 src/paste.js        voice hours paste: line parsing + name matching
 src/csv.js, src/zip.js, src/storage.js
 assets/fonts/       woff2 files (Latin + Latin Extended)

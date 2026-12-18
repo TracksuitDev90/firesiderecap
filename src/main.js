@@ -2,8 +2,9 @@ import { drawCard, stubFields, CARD_W, CARD_H } from './render.js';
 import {
   FIELD_TYPES, ACCENTS, DISPLAY_FONTS, IMAGE_STYLES,
   defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, PROJECT_VERSION,
-  ROSTER, labelKey, fieldForHeader,
+  ROSTER, rosterVoice,
 } from './state.js';
+import { buildDataset, matchCards, personValues, personLabel } from './dataset.js';
 import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from './assets.js';
 import { extractAccent, onColor } from './color.js';
 import { parseCsv, toCsv } from './csv.js';
@@ -152,11 +153,12 @@ function renderMembers() {
     ? items
         .map(({ m, i }) => {
           const n = filledCount(m);
+          const noRow = P().dataset && !m.dataKey;
           const initial = esc((Array.from(String(m.name || '?').trim())[0] || '?').toUpperCase());
           return `<li class="member-item" role="option" data-action="select-member" data-id="${m.id}"
               aria-selected="${m.id === P().activeId}" style="--m-accent:${esc(m.accent)};--m-on:${onColor(m.accent)}">
             ${m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" alt="">` : `<span class="avatar">${initial}</span>`}
-            <span class="member-meta"><strong>${esc(m.name || 'Untitled')}</strong><span>${String(i + 1).padStart(2, '0')}</span></span>
+            <span class="member-meta"><strong>${esc(m.name || 'Untitled')}</strong><span>${String(i + 1).padStart(2, '0')}${noRow ? '<b class="no-row" title="Not linked to a spreadsheet row yet"> · no row</b>' : ''}</span></span>
             <span class="fill${n === total ? ' done' : ''}" title="${n} of ${total} fields filled">${n}/${total}</span>
           </li>`;
         })
@@ -206,6 +208,35 @@ function valueInput(f, m) {
 const valueField = (f, m) =>
   `<label class="field"><span>${esc(f.label)}<em>${FIELD_TYPES[f.type].label}</em></span>${valueInput(f, m)}</label>`;
 
+/** Which spreadsheet row fills this card, with a picker to choose any row by hand. */
+function dataSection(m) {
+  const ds = P().dataset;
+  if (!ds) {
+    return `<section class="section">
+      <h3 class="section-title">Spreadsheet row</h3>
+      <p class="note" style="margin:0">Use <b>Import CSV</b> and each card fills in from its person's row. Anyone it can't match by name, like a different Discord name, can be picked here.</p>
+    </section>`;
+  }
+  const person = ds.people.find((x) => x.key === m.dataKey) || null;
+  const owners = new Map(P().members.filter((x) => x !== m && x.dataKey).map((x) => [x.dataKey, x.name]));
+  const options = [...ds.people].sort(byName).map((x) => {
+    const on = owners.get(x.key);
+    return `<option value="${esc(x.key)}" ${x === person ? 'selected' : ''}>${esc(personLabel(x) + (on ? ` (now on ${on})` : ''))}</option>`;
+  }).join('');
+  return `<section class="section data-row${person ? '' : ' is-unlinked'}">
+    <h3 class="section-title">Spreadsheet row <small>${esc(ds.fileName)}</small></h3>
+    <label class="field"><span>Stats from</span>
+      <select data-link aria-label="Spreadsheet row for ${esc(m.name)}">
+        <option value="" ${person ? '' : 'selected'}>No row: pick who ${esc(m.name || 'this is')} is</option>
+        ${options}
+      </select></label>
+    <p class="note data-note">${person
+      ? `Filled in from ${esc(person.name)}’s row. Pick someone else to refill this card. Values you type below are kept until you pick again.`
+      : `<b>Not linked yet.</b> Pick ${esc(m.name || 'this card')} in the list to fill in their stats from the spreadsheet.`}</p>
+    <button class="btn small" data-action="open-matches">Match every card…</button>
+  </section>`;
+}
+
 function memberTab() {
   const m = active();
   const idx = activeIndex();
@@ -217,6 +248,8 @@ function memberTab() {
     <label class="field"><span>Display name</span>
       <input type="text" data-m="name" value="${esc(m.name)}" placeholder="Username" autocomplete="off"></label>
   </section>
+
+  ${dataSection(m)}
 
   <section class="section">
     <h3 class="section-title">Photo <small>faded + textured on the card</small></h3>
@@ -416,7 +449,11 @@ $('#inspector').addEventListener('input', (e) => {
     } else syncSiblings(t, d.m, v);
     m[d.m] = v;
     delete m.sample;
+    // Ranked lists on other cards show this card's name for its person.
+    if (d.m === 'name' && P().dataset) refill();
     changed({ members: d.m === 'name' || d.m === 'accent' });
+  } else if ('link' in d) {
+    linkCard(m, t.value);
   } else if (d.v) {
     m.values[d.v] = t.value;
     delete m.sample;
@@ -502,13 +539,6 @@ async function exportAll() {
   }
 }
 
-const HEADER_ALIASES = {
-  name: ['name', 'username', 'user name', 'user', 'member', 'member name', 'display name', 'displayname',
-    'nickname', 'nick', 'discord name'],
-  accent: ['accent', 'color', 'colour', 'accent color', 'accent colour'],
-  avatar: ['avatar', 'avatar url', 'pfp', 'photo', 'image', 'profile picture'],
-};
-
 /** A short, readable list: "a, b, c and 4 more". */
 function listOf(items, max = 6) {
   if (items.length <= max) return items.join(', ');
@@ -526,80 +556,274 @@ function downloadCsv() {
   toast('Spreadsheet downloaded. Fill it in, then use Import CSV.');
 }
 
+// ------------------------------------------------- spreadsheet data --
+// An imported CSV is kept in the project (one entry per person, see dataset.js).
+// Each card links to one person (member.dataKey) and fills in from their row.
+// member.dataFilled remembers what the data last wrote, so a value typed on the
+// card is never overwritten except by an explicit import or a new pick.
+
+const isVoiceField = (f) => /voice/i.test(f.label);
+const voiceField = () => P().fields.find(isVoiceField) || null;
+const peopleByKey = () => new Map((P().dataset?.people || []).map((x) => [x.key, x]));
+const byName = (a, b) => (nameKey(a.name) || a.name).localeCompare(nameKey(b.name) || b.name);
+
 /**
- * Fill in the existing cards from a spreadsheet. Only columns that match a field
- * on the card are used (by label, or a known other name like "Total messages"),
- * and only rows that match a card by name. Everyone and everything else in the
- * spreadsheet is skipped: importing never adds cards or fields.
+ * Write each linked card's values from its person. Cards in `force` are always
+ * written (an import, a new pick); the rest only where the value is still the
+ * one the data put there, so ranked lists pick up card names as links change.
+ * A card in `force` with no person loses the values its old row gave it.
  */
-async function importCsv(text) {
+function refill(force = new Set()) {
+  const p = P();
+  const ds = p.dataset;
+  if (!ds) return;
+  const people = peopleByKey();
+  const names = new Map();
+  for (const m of p.members) {
+    const person = people.get(m.dataKey);
+    if (!person) continue;
+    names.set(nameKey(person.name), m.name);
+    if (person.user) names.set(nameKey(person.user), m.name);
+  }
+  const ids = new Set(p.fields.map((f) => f.id));
+  const voice = voiceField();
+  for (const m of p.members) {
+    const person = people.get(m.dataKey) || null;
+    const forced = force.has(m.id);
+    if (!person && !forced) continue;
+    const vals = person ? personValues(ds, person, names) : {};
+    m.dataFilled = m.dataFilled || {};
+    for (const { fieldId: id } of ds.sources) {
+      if (!ids.has(id)) continue;
+      let v = vals[id] || '';
+      if (!v && voice && id === voice.id) v = rosterVoice(m.name);
+      const last = m.dataFilled[id];
+      const untouched = last !== undefined && String(m.values[id] ?? '') === last;
+      if (!forced && !untouched) continue;
+      if (v) {
+        m.values[id] = v;
+        m.dataFilled[id] = v;
+      } else if (untouched) {
+        m.values[id] = '';
+        delete m.dataFilled[id];
+      }
+    }
+    delete m.sample;
+  }
+}
+
+/** Accent and photo columns (the studio's own spreadsheet has them). → names whose photo didn't load. */
+async function applyLooks(members) {
+  const people = peopleByKey();
+  const jobs = members.map(async (m) => {
+    const person = people.get(m.dataKey);
+    if (!person) return null;
+    if (person.accent) m.accent = person.accent;
+    if (!person.avatar) return null;
+    try {
+      m.avatar = await urlToDataUrl(person.avatar);
+      return null;
+    } catch {
+      return m.name;
+    }
+  });
+  return (await Promise.all(jobs)).filter(Boolean);
+}
+
+/**
+ * Read a spreadsheet and open the match dialog. Nothing changes until the
+ * dialog's "Fill in" is pressed. Only the fields on the cards are filled, and
+ * importing never adds cards or fields.
+ */
+async function importCsv(text, fileName = 'spreadsheet.csv') {
   const rows = parseCsv(text);
   if (rows.length < 2) return toast('That CSV has no data rows.', { error: true });
-  const p = P();
-  const headers = rows[0].map(labelKey);
-  const data = rows.slice(1);
-  const cols = (key) => headers.flatMap((h, i) => (HEADER_ALIASES[key].includes(h) ? [i] : []));
-
-  // With a username and a display name column, use whichever names more of the cards.
-  const cardNames = new Set(p.members.map((m) => nameKey(m.name)));
-  const nameCandidates = cols('name').length ? cols('name') : [0];
-  const hits = (i) => data.filter((r) => cardNames.has(nameKey(r[i]))).length;
-  const nameCol = nameCandidates.reduce((best, i) => (hits(i) > hits(best) ? i : best));
-  const accentCol = cols('accent')[0] ?? -1;
-  const avatarCol = cols('avatar')[0] ?? -1;
-  const skipCols = new Set([...cols('name'), accentCol, avatarCol]);
-
-  // Columns → fields. A column named exactly like a field wins over another name for it,
-  // and each field is filled from one column at most.
-  const fieldCols = [];
-  const taken = new Set();
-  const ignored = [];
-  const byExact = (i) => p.fields.find((f) => labelKey(f.label) === headers[i]);
-  const order = headers.map((_, i) => i).filter((i) => headers[i] && !skipCols.has(i));
-  for (const i of [...order.filter(byExact), ...order.filter((i) => !byExact(i))]) {
-    const f = fieldForHeader(p.fields, headers[i]);
-    if (f && !taken.has(f.id)) {
-      taken.add(f.id);
-      fieldCols.push([i, f]);
-    } else ignored.push(rows[0][i].trim());
+  const ds = buildDataset(rows, P().fields, fileName);
+  if (!ds.people.length) return toast('Couldn’t find any names in that CSV.', { error: true });
+  if (!ds.sources.length) {
+    return toast(`None of the CSV's columns match a field on the cards (${listOf(P().fields.map((f) => f.label), 8)}).`, { error: true });
   }
-  if (!fieldCols.length) {
-    return toast(`None of the CSV's columns match a field on the cards (${listOf(p.fields.map((f) => f.label), 8)}).`, { error: true });
-  }
+  openMatches(ds);
+}
 
-  // Rows → cards: exact names first, then close ones ("safoof99", a typo) for cards still without a row.
-  const entries = data.map((r) => ({ r, name: (r[nameCol] || '').trim() })).filter((e) => e.name);
-  const matches = matchRows(entries, p.members);
-  let filled = 0;
-  const close = [];
-  const avatarJobs = [];
-  entries.forEach((e, n) => {
-    const m = p.members.find((x) => x.id === matches[n].memberId);
-    if (!m) return;
-    filled++;
-    if (matches[n].score < 1) close.push(`${e.name} → ${m.name}`);
-    delete m.sample;
-    if (accentCol >= 0 && isHex(e.r[accentCol] || '')) m.accent = e.r[accentCol].trim().toLowerCase();
-    for (const [i, f] of fieldCols) if (e.r[i] !== undefined && e.r[i].trim() !== '') m.values[f.id] = e.r[i].trim();
-    const url = avatarCol >= 0 ? (e.r[avatarCol] || '').trim() : '';
-    if (url) avatarJobs.push(urlToDataUrl(url).then((d) => { m.avatar = d; }).catch(() => m.name));
+// ----------------------------------------------------------- match dialog --
+
+const match = { ds: null, order: [], auto: new Map(), picks: new Map(), manual: new Set() };
+const matchDialog = $('#match-dialog');
+
+function openMatches(ds = P().dataset) {
+  if (!ds) return toast('Import your CSV first.', { error: true });
+  const members = P().members;
+  const auto = matchCards(members, ds.people, { voiceId: voiceField()?.id });
+  const rank = (m) => {
+    const a = auto.get(m.id);
+    return !a ? 0 : a.status === 'check' ? 1 : 2;
+  };
+  Object.assign(match, {
+    ds,
+    auto,
+    picks: new Map(members.map((m) => [m.id, auto.get(m.id)?.key || ''])),
+    manual: new Set(),
+    // Cards that need a look go first. The order stays put while picking.
+    order: members.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(({ m }) => m.id),
   });
-  const matched = new Set(matches.map((x) => x.memberId));
-  const noRow = p.members.filter((m) => !matched.has(m.id)).map((m) => m.name);
-  const skipped = entries.length - filled;
+  renderMatches();
+  matchDialog.returnValue = '';
+  matchDialog.showModal();
+  $('#match-rows').scrollTop = 0;
+}
 
-  const failed = (await Promise.all(avatarJobs)).filter((x) => typeof x === 'string');
+function matchState(id) {
+  const key = match.picks.get(id) || '';
+  if (match.manual.has(id)) return key ? { status: 'pick', why: 'pick' } : { status: 'none', why: 'cleared' };
+  if (!key) return { status: 'none', why: '' };
+  return match.auto.get(id) || { status: 'ok', why: '' };
+}
+
+function matchWhy(st, card) {
+  if (st.why === 'pick') return 'Picked by you';
+  if (st.why === 'cleared') return 'Left without a row';
+  if (st.why.startsWith('name:')) return `Close name: “${st.why.slice(5)}”`;
+  if (st.why.startsWith('voice:')) return `Guess: same voice hours as the card (${st.why.slice(6)})`;
+  if (st.status === 'none') return `No one called ${card} in the spreadsheet. Pick who it is, or leave it.`;
+  return '';
+}
+
+function renderMatches() {
+  const p = P();
+  const ds = match.ds;
+  const members = new Map(p.members.map((m) => [m.id, m]));
+  const people = [...ds.people].sort(byName);
+  const owner = new Map();
+  for (const [id, key] of match.picks) if (key) owner.set(key, members.get(id)?.name || '');
+  const BADGE = { ok: '', check: 'Check', none: 'No row', pick: 'Your pick' };
+  const counts = { ok: 0, check: 0, none: 0, pick: 0 };
+
+  $('#match-title').textContent = `Match cards to ${ds.fileName}`;
+  $('#match-rows').innerHTML = match.order.map((id) => {
+    const m = members.get(id);
+    if (!m) return '';
+    const key = match.picks.get(id) || '';
+    const st = matchState(id);
+    counts[st.status]++;
+    const why = matchWhy(st, m.name || 'this card');
+    return `<li class="paste-row match-row is-${st.status}">
+      <span class="paste-who"><strong>${esc(m.name || 'Untitled')}</strong>${BADGE[st.status] ? `<em>${BADGE[st.status]}</em>` : ''}</span>
+      <select data-card="${id}" aria-label="Spreadsheet row for ${esc(m.name)}">
+        <option value="">No row (leave the card as it is)</option>
+        ${people.map((x) => {
+          const on = owner.get(x.key);
+          const note = on && x.key !== key ? ` (now on ${on})` : '';
+          return `<option value="${esc(x.key)}" ${x.key === key ? 'selected' : ''}>${esc(personLabel(x) + note)}</option>`;
+        }).join('')}
+      </select>
+      ${why ? `<small class="match-why">${esc(why)}</small>` : ''}
+    </li>`;
+  }).join('');
+
+  const parts = [`<b>${counts.ok + counts.pick}</b> matched`];
+  if (counts.check) parts.push(`<b class="warn">${counts.check}</b> to check`);
+  if (counts.none) parts.push(`<b class="bad">${counts.none}</b> without a row`);
+  $('#match-summary').innerHTML = `${match.order.length} cards: ${parts.join(' · ')}`;
+
+  const label = (id) => p.fields.find((f) => f.id === id)?.label;
+  const sourced = new Set(ds.sources.map((x) => x.fieldId));
+  $('#match-sources').innerHTML = [
+    ...ds.sources.filter((x) => label(x.fieldId)).map((x) => `<li><strong>${esc(label(x.fieldId))}</strong><span>${esc(x.from)}</span></li>`),
+    ...p.fields.filter((f) => !sourced.has(f.id)).map((f) => `<li class="missing"><strong>${esc(f.label)}</strong><span>not in this file, left as it is</span></li>`),
+  ].join('');
+
+  const spare = people.filter((x) => !owner.has(x.key));
+  $('#match-spare').innerHTML = spare.length
+    ? `In the spreadsheet but on no card (${spare.length}): ${esc(listOf(spare.map((x) => x.name), 12))}.`
+    : '';
+
+  const filling = [...match.picks.values()].filter(Boolean).length;
+  $('#match-apply').textContent = `Fill in ${filling} card${filling === 1 ? '' : 's'}`;
+}
+
+$('#match-rows').addEventListener('change', (e) => {
+  const id = e.target.dataset.card;
+  if (!id) return;
+  const key = e.target.value;
+  // A row fills one card: picking it here takes it off any other card.
+  if (key) {
+    for (const [other, k] of match.picks) {
+      if (other !== id && k === key) { match.picks.set(other, ''); match.manual.add(other); }
+    }
+  }
+  match.picks.set(id, key);
+  match.manual.add(id);
+  renderMatches();
+});
+
+async function applyMatches() {
+  const p = P();
+  const ds = match.ds;
+  const fresh = ds !== p.dataset;
+  p.dataset = ds;
+  const forced = new Set();
+  for (const m of p.members) {
+    const key = match.picks.get(m.id) || '';
+    const before = m.dataKey || '';
+    if (key) {
+      m.dataKey = key;
+      if (match.manual.has(m.id)) m.dataPick = true;
+      else if (key !== before) delete m.dataPick;
+    } else {
+      delete m.dataKey;
+      delete m.dataPick;
+    }
+    if (fresh || key !== before) forced.add(m.id);
+  }
+  refill(forced);
+  const failed = await applyLooks(p.members.filter((m) => forced.has(m.id)));
   changed({ members: true, inspector: true });
-  const used = p.fields.filter((f) => taken.has(f.id)).map((f) => f.label);
-  const lines = [`Filled in ${filled} of ${p.members.length} cards: ${listOf(used, 8)}.`];
-  if (close.length) lines.push(`Close names, worth a check: ${listOf(close)}.`);
-  if (noRow.length) lines.push(`No row for: ${listOf(noRow)}.`);
-  const left = [];
-  if (skipped) left.push(`${skipped} ${skipped === 1 ? 'person' : 'people'} without a card`);
-  if (ignored.length) left.push(`${ignored.length} other column${ignored.length === 1 ? '' : 's'} (${listOf(ignored, 4)})`);
-  if (left.length) lines.push(`Skipped ${left.join(' and ')}.`);
+
+  const linked = p.members.filter((m) => m.dataKey);
+  const lines = [`Filled in ${linked.length} of ${p.members.length} cards from ${ds.fileName}.`];
+  const none = p.members.filter((m) => !m.dataKey).map((m) => m.name);
+  if (none.length) lines.push(`No row yet: ${listOf(none)}. Pick theirs in the Card tab, under Spreadsheet row.`);
+  const sourced = new Set(ds.sources.map((x) => x.fieldId));
+  const missing = p.fields.filter((f) => !sourced.has(f.id)).map((f) => f.label);
+  if (missing.length) lines.push(`Not in the spreadsheet, so left as they were: ${listOf(missing)}.`);
   if (failed.length) lines.push(`Couldn't load photos for: ${listOf(failed)}.`);
-  toast(lines.join('\n'), { error: failed.length > 0, duration: lines.length > 1 ? 15000 : 0 });
+  toast(lines.join('\n'), { error: failed.length > 0, duration: lines.length > 1 ? 12000 : 0 });
+}
+
+matchDialog.addEventListener('close', () => {
+  if (matchDialog.returnValue === 'apply') applyMatches();
+});
+
+/** Link one card to a person (or to nobody, with key ''), from the Card tab. */
+async function linkCard(m, key) {
+  const p = P();
+  const forced = new Set([m.id]);
+  let moved = null;
+  if (key) {
+    for (const o of p.members) {
+      if (o !== m && o.dataKey === key) {
+        delete o.dataKey;
+        delete o.dataPick;
+        forced.add(o.id);
+        moved = o;
+      }
+    }
+    m.dataKey = key;
+    m.dataPick = true;
+  } else {
+    delete m.dataKey;
+    delete m.dataPick;
+  }
+  refill(forced);
+  const failed = await applyLooks([m]);
+  changed({ members: true, inspector: true });
+  const person = peopleByKey().get(key);
+  if (!person) return toast(`${m.name} isn't linked to a row any more. Values typed on the card stay.`);
+  let msg = `${m.name} now has ${person.name}’s stats.`;
+  if (moved) msg += ` That row was on ${moved.name}’s card, which no longer has one.`;
+  if (failed.length) msg += ' Couldn’t load the photo from the spreadsheet.';
+  toast(msg, { duration: moved ? 7000 : 0, error: failed.length > 0 });
 }
 
 function saveProject() {
@@ -625,7 +849,7 @@ async function handleFile(file) {
   if (file.type.startsWith('image/')) return setPhoto(file);
   const text = await file.text();
   if (/\.json$/i.test(file.name) || file.type === 'application/json') return openProject(text);
-  if (/\.(csv|tsv|txt)$/i.test(file.name) || file.type.includes('csv')) return importCsv(text);
+  if (/\.(csv|tsv|txt)$/i.test(file.name) || file.type.includes('csv')) return importCsv(text, file.name);
   toast('Drop an image, a .csv, or a project .json.', { error: true });
 }
 
@@ -635,7 +859,6 @@ async function handleFile(file) {
 
 const paste = { rows: [], picks: [], overrides: new Map() };
 const pasteDialog = $('#paste-dialog');
-const isVoiceField = (f) => /voice/i.test(f.label);
 
 /** Stable key for a pasted line's manual choice: its name, plus which repeat of that name it is. */
 function pasteKeys(rows) {
@@ -798,10 +1021,14 @@ const actions = {
     changed({ members: true, inspector: true });
     setTimeout(() => { const i = $('[data-m="name"]'); i?.focus(); i?.select(); }, 0);
   },
+  'open-matches': () => openMatches(),
   'duplicate-member': () => {
     const src = active();
     const copy = { ...structuredClone(src), id: uid(), name: `${src.name} copy` };
     delete copy.sample;
+    delete copy.dataKey;
+    delete copy.dataPick;
+    delete copy.dataFilled;
     P().members.splice(activeIndex() + 1, 0, copy);
     P().activeId = copy.id;
     changed({ members: true, inspector: true });
@@ -903,8 +1130,14 @@ const actions = {
     changed({ inspector: true });
   },
   'new-year': () => {
-    if (!confirm('Clear every member’s stats (keeping names, photos, fields and style)?')) return;
-    for (const m of P().members) m.values = {};
+    if (!confirm('Clear every member’s stats and the imported spreadsheet (keeping names, photos, fields and style)?')) return;
+    for (const m of P().members) {
+      m.values = {};
+      delete m.dataKey;
+      delete m.dataPick;
+      delete m.dataFilled;
+    }
+    P().dataset = null;
     const y = parseInt(P().event.year, 10);
     if (y) P().event.year = String(y + 1);
     changed({ members: true, inspector: true });

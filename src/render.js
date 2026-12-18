@@ -7,7 +7,7 @@
 
 import { rgba, shift, mix, hexToRgb, onColor } from './color.js';
 import { DISPLAY_FONTS } from './state.js';
-import { isImageValue } from './assets.js';
+import { isImageValue, customEmojiUrl } from './assets.js';
 
 export const CARD_W = 1000;
 export const CARD_H = 1440;
@@ -163,8 +163,9 @@ export function formatValue(v) {
 }
 
 export function parseList(v) {
+  // Commas separate names, except inside a count like "1,325".
   return String(v || '')
-    .split(/[\n,;]+/)
+    .split(/[\n;]+|,(?!\d{3}(?!\d))/)
     .map((s) => s.trim())
     .filter(Boolean)
     .map((item) => {
@@ -625,7 +626,7 @@ function buildBlocks(ctx, project, member, s, font, stub, emojiImages) {
                 const img = emojiImages?.get(f2.id);
                 const e = r.cap * 1.3;
                 if (img) ctx.drawImage(img, x, vt + r.cap - e * 0.9, e, e);
-                else if (!isImageValue(v)) {
+                else if (!isImageValue(v) && !customEmojiUrl(v)) {
                   setEmojiFont(ctx, e);
                   ctx.fillText(v, x, vt + r.cap);
                 }
@@ -932,7 +933,7 @@ function drawStub(ctx, project, member, L, assets, R, k) {
 
     if (f.type === 'emoji') {
       const img = assets.emoji?.get(f.id) || null;
-      const text = img || isImageValue(raw) ? '' : raw;
+      const text = img || isImageValue(raw) || customEmojiUrl(raw) ? '' : raw;
       const yearTag = ev.year ? `’${String(ev.year).slice(-2)}` : '♥';
       drawTile(ctx, centreOn(TILE) - TILE / 2, valueTop, TILE, member.accent, R, img, text, yearTag, k);
       return;
