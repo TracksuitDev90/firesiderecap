@@ -2,7 +2,7 @@ import { drawCard, stubFields, CARD_W, CARD_H } from './render.js';
 import {
   FIELD_TYPES, ACCENTS, DISPLAY_FONTS, IMAGE_STYLES,
   defaultProject, normalizeProject, blankMember, nextAccent, uid, slug, PROJECT_VERSION,
-  ROSTER, rosterVoice,
+  ROSTER, rosterVoice, CARD_EVENT_KEYS, cardProject,
 } from './state.js';
 import { buildDataset, matchCards, personValues, personLabel } from './dataset.js';
 import { loadImage, loadEmoji, fileToDataUrl, urlToDataUrl, isImageValue } from './assets.js';
@@ -43,7 +43,7 @@ async function ensureFonts(text = '') {
 }
 
 function cardText(member) {
-  const p = P();
+  const p = cardProject(P(), member);
   return [member.name, p.event.title, p.event.subtitle, p.event.finePrint, p.event.admit,
     ...p.fields.map((f) => `${f.label} ${member.values[f.id] ?? ''}`)].join(' ');
 }
@@ -158,7 +158,7 @@ function renderMembers() {
           return `<li class="member-item" role="option" data-action="select-member" data-id="${m.id}"
               aria-selected="${m.id === P().activeId}" style="--m-accent:${esc(m.accent)};--m-on:${onColor(m.accent)}">
             ${m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" alt="">` : `<span class="avatar">${initial}</span>`}
-            <span class="member-meta"><strong>${esc(m.name || 'Untitled')}</strong><span>${String(i + 1).padStart(2, '0')}${noRow ? '<b class="no-row" title="Not linked to a spreadsheet row yet"> · no row</b>' : ''}</span></span>
+            <span class="member-meta"><strong>${esc(m.name || 'Untitled')}</strong><span>${String(i + 1).padStart(2, '0')}${noRow ? '<b class="no-row" title="Not linked to a spreadsheet row yet"> · no row</b>' : ''}${m.style || m.event ? '<b class="own-style" title="Has style settings of its own (Style tab)"> · own style</b>' : ''}</span></span>
             <span class="fill${n === total ? ' done' : ''}" title="${n} of ${total} fields filled">${n}/${total}</span>
           </li>`;
         })
@@ -177,14 +177,14 @@ const icon = {
   image: '<svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 15 4-4 3 3 2-2 3 3"/></svg>',
 };
 
-function rangeField(label, key, value, min, max, step, fmt = (v) => `${Math.round(v * 100)}`, scope = 's') {
-  return `<label class="field"><span>${label}</span>
+function rangeField(label, key, value, min, max, step, fmt = (v) => `${Math.round(v * 100)}`, scope = 's', cls = '') {
+  return `<label class="field${cls}"><span>${label}</span>
     <div class="range"><input type="range" data-${scope}="${key}" min="${min}" max="${max}" step="${step}" value="${value}">
     <output>${fmt(Number(value))}</output></div></label>`;
 }
 
-function colorField(label, key, value) {
-  return `<label class="field"><span>${label}</span>
+function colorField(label, key, value, cls = '') {
+  return `<label class="field${cls}"><span>${lbl(label)}</span>
     <div class="color-input"><input type="color" data-s="${key}" value="${esc(value)}" aria-label="${label}">
     <input type="text" data-s="${key}" value="${esc(value)}" spellcheck="false" aria-label="${label} hex"></div></label>`;
 }
@@ -341,59 +341,122 @@ function fieldsTab() {
   </section>`;
 }
 
+// ------------------------------------------------- per-card style --
+// project.style and project.event are the shared look: what new cards get, and
+// what every card uses for a setting it hasn't changed. member.style and
+// member.event hold the settings changed on that card only (cardProject() in
+// state.js puts them together). The Style tab edits the card that's open.
+
+const STYLE_SECTIONS = {
+  event: { name: 'Event text', keys: ['title', 'year', 'subtitle', 'admit', 'finePrint'] },
+  type: { name: 'Type', keys: ['displayFont', 'nameScale', 'aura'] },
+  photo: { name: 'Photo treatment', keys: ['imageStyle', 'imageStrength'] },
+  texture: { name: 'Texture & glass', keys: ['grain', 'glow', 'glass'] },
+  colours: { name: 'Colours', keys: ['bg', 'ticket', 'ink', 'muted'] },
+};
+const ALL_STYLE_KEYS = Object.values(STYLE_SECTIONS).flatMap((x) => x.keys);
+const partOf = (key) => (CARD_EVENT_KEYS.includes(key) ? 'event' : 'style');
+const sameSetting = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+const isOwn = (m, key) => !!m[partOf(key)] && key in m[partOf(key)];
+const ownCount = (m) => ALL_STYLE_KEYS.filter((k) => isOwn(m, k)).length;
+
+/** Drop one of a card's own settings, so it follows the shared look again. */
+function clearOwn(m, key) {
+  const part = partOf(key);
+  if (!m[part]) return;
+  delete m[part][key];
+  if (!Object.keys(m[part]).length) delete m[part];
+}
+
+/** Set a style or event setting on this card only. The same as the shared value = not its own. */
+function setOwn(m, key, value) {
+  const part = partOf(key);
+  if (sameSetting(value, P()[part][key])) return clearOwn(m, key);
+  m[part] = { ...(m[part] || {}), [key]: value };
+}
+
+/** A label with a dot that shows when the setting is changed on this card only. */
+const lbl = (text) => `<b class="lbl">${text}</b>`;
+
+function sectionHead(id) {
+  const { name } = STYLE_SECTIONS[id];
+  return `<h3 class="section-title">${esc(name)}
+    <button class="btn tiny" data-action="style-apply-all" data-section="${id}" title="Use this card's ${esc(name.toLowerCase())} on every card">Apply to all cards</button></h3>`;
+}
+
+function styleScope(m) {
+  const n = ownCount(m);
+  return `<span class="scope-count">${n
+    ? `<i class="own-dot"></i>${n} setting${n === 1 ? '' : 's'} changed on this card only`
+    : 'Uses the shared look'}</span>`;
+}
+
 function styleTab() {
-  const { event: ev, style: st } = P();
+  const m = active();
+  const { event: ev, style: st } = cardProject(P(), m);
   const pct = (v) => `${Math.round(v * 100)}`;
+  const own = (key) => (isOwn(m, key) ? ' is-own' : '');
+  const text = (key, label, extra = '') =>
+    `<label class="field${own(key)}"><span>${lbl(label)}</span><input type="text" data-e="${key}" value="${esc(ev[key])}" ${extra}></label>`;
   return `
-  <section class="section">
-    <h3 class="section-title">Event</h3>
-    <div class="grid-2">
-      <label class="field"><span>Title</span><input type="text" data-e="title" value="${esc(ev.title)}"></label>
-      <label class="field"><span>Year</span><input type="text" data-e="year" value="${esc(ev.year)}"></label>
-      <label class="field"><span>Subtitle</span><input type="text" data-e="subtitle" value="${esc(ev.subtitle)}"></label>
-      <label class="field"><span>Top-right tag</span><input type="text" data-e="admit" value="${esc(ev.admit)}" placeholder="Optional"></label>
+  <section class="section style-scope">
+    <p class="note">Style is set <b>card by card</b>. Everything here changes <b>${esc(m.name || 'this card')}</b> only. To use it on every card, press <b>Apply to all cards</b> on that section.</p>
+    <div class="scope-row" id="style-scope">${styleScope(m)}</div>
+    <div class="danger-zone">
+      <button class="btn small" data-action="style-apply-everything" title="Make every card look like this one">Apply whole style to all cards</button>
+      <button class="btn small" data-action="style-reset-card" ${ownCount(m) ? '' : 'disabled'} title="Undo the changes made on this card, so it uses the shared look again">Reset this card</button>
     </div>
-    <label class="field"><span>Fine print<em>use {name}</em></span><textarea data-e="finePrint" rows="3">${esc(ev.finePrint)}</textarea></label>
   </section>
 
   <section class="section">
-    <h3 class="section-title">Type</h3>
-    <label class="field"><span>Display font</span>
+    ${sectionHead('event')}
+    <div class="grid-2">
+      ${text('title', 'Title')}
+      ${text('year', 'Year')}
+      ${text('subtitle', 'Subtitle')}
+      ${text('admit', 'Top-right tag', 'placeholder="Optional"')}
+    </div>
+    <label class="field${own('finePrint')}"><span>${lbl('Fine print')}<em>use {name}</em></span><textarea data-e="finePrint" rows="3">${esc(ev.finePrint)}</textarea></label>
+  </section>
+
+  <section class="section">
+    ${sectionHead('type')}
+    <label class="field${own('displayFont')}"><span>${lbl('Display font')}</span>
       <select data-s="displayFont">${Object.entries(DISPLAY_FONTS).map(([k, f]) => `<option value="${k}" ${k === st.displayFont ? 'selected' : ''}>${f.label}</option>`).join('')}</select></label>
-    ${rangeField('Name size <em>all cards</em>', 'nameScale', st.nameScale, 0.5, 1.4, 0.01, pct)}
-    ${rangeField('Chromatic aura on name', 'aura', st.aura, 0, 1, 0.01, pct)}
+    ${rangeField(lbl('Name size'), 'nameScale', st.nameScale, 0.5, 1.4, 0.01, pct, 's', own('nameScale'))}
+    ${rangeField(lbl('Chromatic aura on name'), 'aura', st.aura, 0, 1, 0.01, pct, 's', own('aura'))}
   </section>
 
   <section class="section">
-    <h3 class="section-title">Photo treatment</h3>
-    <label class="field"><span>Style</span>
+    ${sectionHead('photo')}
+    <label class="field${own('imageStyle')}"><span>${lbl('Style')}</span>
       <select data-s="imageStyle">${Object.entries(IMAGE_STYLES).map(([k, l]) => `<option value="${k}" ${k === st.imageStyle ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${rangeField('Photo strength', 'imageStrength', st.imageStrength, 0, 1, 0.01, pct)}
+    ${rangeField(lbl('Photo strength'), 'imageStrength', st.imageStrength, 0, 1, 0.01, pct, 's', own('imageStrength'))}
   </section>
 
   <section class="section">
-    <h3 class="section-title">Texture &amp; glass</h3>
-    ${rangeField('Film grain', 'grain', st.grain, 0, 1, 0.01, pct)}
-    ${rangeField('Glow behind glass', 'glow', st.glow, 0, 1, 0.01, pct)}
-    ${rangeField('Glass see-through', 'glass', st.glass, 0, 1, 0.01, pct)}
+    ${sectionHead('texture')}
+    ${rangeField(lbl('Film grain'), 'grain', st.grain, 0, 1, 0.01, pct, 's', own('grain'))}
+    ${rangeField(lbl('Glow behind glass'), 'glow', st.glow, 0, 1, 0.01, pct, 's', own('glow'))}
+    ${rangeField(lbl('Glass see-through'), 'glass', st.glass, 0, 1, 0.01, pct, 's', own('glass'))}
   </section>
 
   <section class="section">
-    <h3 class="section-title">Colours</h3>
+    ${sectionHead('colours')}
     <div class="grid-2">
-      ${colorField('Behind glass', 'bg', st.bg)}
-      ${colorField('Ticket', 'ticket', st.ticket)}
-      ${colorField('Text', 'ink', st.ink)}
-      ${colorField('Labels', 'muted', st.muted)}
+      ${colorField('Behind glass', 'bg', st.bg, own('bg'))}
+      ${colorField('Ticket', 'ticket', st.ticket, own('ticket'))}
+      ${colorField('Text', 'ink', st.ink, own('ink'))}
+      ${colorField('Labels', 'muted', st.muted, own('muted'))}
     </div>
   </section>
 
   <section class="section">
-    <h3 class="section-title">Export</h3>
+    <h3 class="section-title">Export <small>every card</small></h3>
     <label class="field"><span>Size<em>transparent PNG</em></span>
       <select data-s="exportScale">
-        <option value="1" ${Number(st.exportScale) !== 2 ? 'selected' : ''}>${CARD_W} × ${CARD_H} (Discord)</option>
-        <option value="2" ${Number(st.exportScale) === 2 ? 'selected' : ''}>${CARD_W * 2} × ${CARD_H * 2} (print)</option>
+        <option value="1" ${Number(P().style.exportScale) !== 2 ? 'selected' : ''}>${CARD_W} × ${CARD_H} (Discord)</option>
+        <option value="2" ${Number(P().style.exportScale) === 2 ? 'selected' : ''}>${CARD_W * 2} × ${CARD_H * 2} (print)</option>
       </select></label>
     <p class="note" style="margin:0">Cards export as just the ticket on a transparent background, so the cut-out corners and notches show the Discord chat behind them. The standard size is about 3&nbsp;MB. The large size is around 10&nbsp;MB with grain, right at Discord's free upload limit, so keep it for Nitro or print.</p>
   </section>
@@ -401,11 +464,34 @@ function styleTab() {
   <section class="section">
     <h3 class="section-title">Reset</h3>
     <div class="danger-zone">
-      <button class="btn small" data-action="reset-style">Reset style</button>
+      <button class="btn small" data-action="reset-style" title="Put fonts, colours and effects back to the defaults on every card">Reset every card's style</button>
       <button class="btn small" data-action="new-year" title="Keep fields and style, clear every member's stats">Start a new year</button>
       <button class="btn small danger" data-action="reset-project">Erase everything</button>
     </div>
   </section>`;
+}
+
+/** After a Style tab edit: show which settings are this card's own, without rebuilding the panel. */
+function markOwn(t, key) {
+  const m = active();
+  t.closest('.field')?.classList.toggle('is-own', isOwn(m, key));
+  const scope = $('#style-scope');
+  if (scope) scope.innerHTML = styleScope(m);
+  const reset = $('[data-action="style-reset-card"]');
+  if (reset) reset.disabled = !ownCount(m);
+}
+
+/** Make every card use this card's settings for `keys`. */
+function applyToAll(keys, what) {
+  const p = P();
+  const m = active();
+  const look = cardProject(p, m);
+  const others = p.members.filter((o) => o !== m && keys.some((k) => isOwn(o, k)));
+  if (others.length && !confirm(`Use ${m.name || 'this card'}’s ${what} on every card?\n\n${others.length} other card${others.length === 1 ? ' has' : 's have'} ${what} of ${others.length === 1 ? 'its' : 'their'} own (${listOf(others.map((o) => o.name), 5)}). ${others.length === 1 ? 'It' : 'They'}’ll be replaced.`)) return;
+  for (const k of keys) p[partOf(k)][k] = look[partOf(k)][k];
+  for (const o of p.members) for (const k of keys) clearOwn(o, k);
+  changed({ inspector: true });
+  toast(`Every card now uses ${m.name || 'this card'}’s ${what}.`);
 }
 
 function renderInspector() {
@@ -462,14 +548,23 @@ $('#inspector').addEventListener('input', (e) => {
     let v = readInput(t);
     if (t.type === 'color' || (t.type === 'text' && t.closest('.color-input'))) {
       if (!isHex(v)) return;
+      v = v.trim().toLowerCase();
     }
-    if (d.s === 'exportScale') v = Number(v);
     syncSiblings(t, d.s, v);
-    P().style[d.s] = v;
-    changed();
+    if (d.s === 'exportScale') {
+      P().style.exportScale = Number(v); // export size is the same for every card
+      return changed();
+    }
+    // Style is per card: this changes the open card only.
+    const had = ownCount(m) > 0;
+    setOwn(m, d.s, v);
+    markOwn(t, d.s);
+    changed({ members: had !== ownCount(m) > 0 });
   } else if (d.e) {
-    P().event[d.e] = t.value;
-    changed();
+    const had = ownCount(m) > 0;
+    setOwn(m, d.e, t.value);
+    markOwn(t, d.e);
+    changed({ members: had !== ownCount(m) > 0 });
   } else if (d.f) {
     const f = P().fields.find((x) => x.id === d.f);
     if (!f) return;
@@ -490,7 +585,7 @@ $('#member-search').addEventListener('input', (e) => {
 function selectMember(id) {
   if (!P().members.some((m) => m.id === id)) return;
   P().activeId = id;
-  changed({ members: true, inspector: state.tab === 'member' });
+  changed({ members: true, inspector: state.tab !== 'fields' });
   $(`.member-item[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -1124,10 +1219,23 @@ const actions = {
   'paste-list': openPaste,
   'save-project': saveProject,
   'open-project': async () => handleFile(await pickFile('#file-project')),
+  'style-apply-all': (el) => {
+    const sec = STYLE_SECTIONS[el.dataset.section];
+    if (sec) applyToAll(sec.keys, sec.name.toLowerCase());
+  },
+  'style-apply-everything': () => applyToAll(ALL_STYLE_KEYS, 'style'),
+  'style-reset-card': () => {
+    const m = active();
+    delete m.style;
+    delete m.event;
+    changed({ members: true, inspector: true });
+    toast(`${m.name || 'This card'} uses the shared look again.`);
+  },
   'reset-style': () => {
-    if (!confirm('Reset fonts, colours and effects to the defaults?')) return;
-    P().style = defaultProject().style;
-    changed({ inspector: true });
+    if (!confirm('Reset fonts, colours and effects to the defaults on every card?\n\nStyle changed on single cards is reset too. Event text (title, year, fine print) is kept.')) return;
+    P().style = { ...defaultProject().style, exportScale: P().style.exportScale };
+    for (const m of P().members) delete m.style;
+    changed({ members: true, inspector: true });
   },
   'new-year': () => {
     if (!confirm('Clear every member’s stats and the imported spreadsheet (keeping names, photos, fields and style)?')) return;
@@ -1140,6 +1248,11 @@ const actions = {
     P().dataset = null;
     const y = parseInt(P().event.year, 10);
     if (y) P().event.year = String(y + 1);
+    // Cards with a year of their own move on a year too.
+    for (const m of P().members) {
+      const own = parseInt(m.event?.year, 10);
+      if (own) setOwn(m, 'year', String(own + 1));
+    }
     changed({ members: true, inspector: true });
     toast('Fresh year. Happy recapping!');
   },

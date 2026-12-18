@@ -329,7 +329,10 @@ function svgFiles(k) {
     'svg/ticket.svg': `${head(W, H)}<path fill="${k.style.ticket}" d="${k.ticket}"/></svg>\n`,
     'svg/ticket-mask.svg': `${head(W, H)}<path fill="#fff" d="${k.ticket}"/></svg>\n`,
     'svg/ticket-outline.svg': `${head(W, H)}<defs><linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient><clipPath id="c"><path d="${k.ticket}"/></clipPath></defs><path d="${k.ticket}" fill="none" stroke="url(#e)" stroke-width="3" clip-path="url(#c)"/></svg>\n`,
-    'svg/perforation.svg': `${head(W, 8)}<line x1="${G.notch + 18}" y1="4" x2="${W - G.notch - 18}" y2="4" stroke="${k.style.ink}" stroke-opacity=".42" stroke-width="4" stroke-linecap="round" stroke-dasharray="0.1 13"/></svg>\n`,
+    'svg/perforation.svg': (() => {
+      const pf = G.perforation;
+      return `${head(W, 8)}<line x1="${pf.inset}" y1="4" x2="${W - pf.inset}" y2="4" stroke="${k.style.ink}" stroke-opacity="${pf.alpha}" stroke-width="${pf.width}" stroke-linecap="round" stroke-dasharray="${pf.dash} ${pf.gap}"/></svg>\n`;
+    })(),
     'svg/squircle.svg': `${head(G.tile, G.tile)}<path fill="${k.accents[0].hex}" d="${k.squircle}"/></svg>\n`,
     'svg/ticket-guides.svg': `${head(W, H)}<path fill="${k.style.ticket}" d="${k.ticket}"/>`
       + `<g fill="none" stroke="#3fd9e8" stroke-width="2" stroke-dasharray="6 6" opacity=".8">`
